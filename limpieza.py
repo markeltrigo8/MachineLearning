@@ -1,4 +1,4 @@
-import pandas as pd 
+import pandas as pd
 
 # Lectura de todos los csv
 
@@ -16,4 +16,5 @@ trans["barrio"] = limpiar(trans["NOM_BARRI"])
 # Transportes por barrio
 barrios = trans.groupby("barrio")["NOM_CAPA"].unique().map(list).to_dict()
 
+print("Trigo maricon")
  
