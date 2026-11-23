@@ -15,8 +15,3 @@ trans["barrio"] = limpiar(trans["NOM_BARRI"])
 
 # Transportes por barrio
 barrios = trans.groupby("barrio")["NOM_CAPA"].unique().map(list).to_dict()
-
-print("Trigo maricon")
-print("Que si que si que trigo es irani")
-print("Que si que si que trigo es irani")
-print("Hoy imposible")
