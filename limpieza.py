@@ -3,6 +3,8 @@ import pandas as pd
 # Lectura de todos los csv
 
 idealista = pd.read_csv("IDEALISTA.csv", sep = ",", encoding = "utf-8")
+idealista = idealista.drop_duplicates().reset_index(drop = True)
+idealista.head()
 trans = pd.read_csv("TRANSPORTS.csv", sep = ",", encoding = "utf-8")
 
 def limpiar(serie):
