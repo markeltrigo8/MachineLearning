@@ -1,4 +1,3 @@
-from classification import X, y
 from sklearn.tree import DecisionTreeRegressor
 from sklearn.svm import SVR
 from sklearn.model_selection import train_test_split
