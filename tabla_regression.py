@@ -6,33 +6,7 @@ import numpy as np
 from sklearn.metrics import mean_squared_error, mean_absolute_error, mean_absolute_percentage_error, mean_squared_log_error, r2_score
 import pandas as pd
 from sklearn import linear_model
-rs = 42
-train = train_test_split(X, y, random_state=rs, test_size=0.3)
-X_train, X_test, y_train, y_test = train
 
-lr_model = linear_model.LinearRegression()
-lr_model
-
-lr_model.fit(X_train, y_train)
-lr_model
-
-MSE = mean_squared_error(y_test, lr_model.predict(X_test))
-print(f"MSE: {MSE}")
-
-RMSE = np.sqrt(MSE)
-print(f"RMSE: {RMSE}")
-
-MAE = mean_absolute_error(y_test, lr_model.predict(X_test))
-print(f"MAE: {MAE}")
-
-MAPE = mean_absolute_percentage_error(y_test, lr_model.predict(X_test))
-print(f"MAPE: {MAPE}")
-
-MSLE = mean_squared_log_error(y_test, lr_model.predict(X_test))
-print(f"MSLE: {MSLE}")
-
-R2 = r2_score(y_test, lr_model.predict(X_test))
-print(f"R2: {R2}")
 
 
 x_train, x_test, y_train, y_test = train_test_split(X, y, random_state = rs, test_size=0.3)

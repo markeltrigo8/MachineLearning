@@ -1,5 +1,7 @@
 import pandas as pd;
 from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import KBinsDiscretizer
+ 
 
 TARGET_CLASIFICATION = "Diabetes_binary"
 RS = 42
@@ -8,11 +10,32 @@ NUM_COLS = ["BMI", "GenHlth", "MentHlth", "PhysHlth", "Age", "Education", "Incom
 
 
 #Cargar el csv
-def load_data (drop_duplicates = True):
+def load_data (drop_duplicates):
     df = pd.read_csv("./data/diabetes_binary_health_indicators_BRFSS2015.csv")
     if drop_duplicates:
        df = df.drop_duplicates().reset_index(drop= True)
     return df
+
+#FUNCIONES HECHAS CON AYUDA DE LA IA PARA ENTENDER COMO FUNCIONA
+#DISCRETIZAR VALORES NUMERICOS POR VALOR
+def discretize_quatile(df, columna, discretizador=None):
+    df = df.copy()
+    if discretizador is None:
+        discretizador = KBinsDiscretizer(n_bins=5, encode='ordinal', strategy='quantile')
+        df[[columna]] = discretizador.fit_transform(df[[columna]])
+    else:
+        df[[columna]] = discretizador.transform(df[[columna]])
+    return df, discretizador
+
+#DISCRETIZAR VALORES NUMERICOS UNIFORMEMENTE
+def discretize_uniform(df, columna, discretizador=None):
+    df = df.copy()
+    if discretizador is None:
+        discretizador = KBinsDiscretizer(n_bins=5, encode='ordinal', strategy='uniform')
+        df[[columna]] = discretizador.fit_transform(df[[columna]])
+    else:
+        df[[columna]] = discretizador.transform(df[[columna]])
+    return df, discretizador  
 
 #SEPARAR X, y
 def get_Xy(df):
@@ -28,6 +51,6 @@ def split (X, y):
 
 
 if __name__ == "__main__":
-    df = load_data()
+    df = load_data(True)
     print(df.shape)
     print(df[TARGET_CLASIFICATION].value_counts(normalize=True) * 100)
