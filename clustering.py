@@ -22,11 +22,11 @@ birch =     Birch(threshold=1.7, n_clusters=n_digits).fit(data)
 aglom =     AgglomerativeClustering(n_clusters=6, linkage="ward").fit(data)
 gauss =     GaussianMixture(n_components=n_digits, covariance_type="full", max_iter=20, random_state=0).fit(data)
 
-models = {"K-means": {kmeans: []},
-          "DBSCAN": {db: []},
-          "Birch": {birch: []},
-          "Agglomerative": {aglom: []},
-          "Gaussian": {gauss: []}
+models = {"K-means":        {kmeans: []},
+          "DBSCAN":         {db: []},
+          "Birch":          {birch: []},
+          "Agglomerative":  {aglom: []},
+          "Gaussian":       {gauss: []}
           }
 
 
