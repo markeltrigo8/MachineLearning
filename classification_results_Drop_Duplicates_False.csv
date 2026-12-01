@@ -1,0 +1,7 @@
+modelo,macro_F1,bal_acc,F1_good state,F1_new construction,F1_reform
+LogReg - 10 seleccionadas,0.404,0.455,0.795,0.157,0.261
+LogReg - todas,0.363,0.645,0.571,0.162,0.354
+RF - 10 seleccionadas (SFS),0.296,0.392,0.593,0.07,0.225
+RF - todas SIN price_m2,0.503,0.511,0.858,0.314,0.336
+RF - todas CON price_m2,0.557,0.555,0.882,0.379,0.41
+"RF - tuned (todas, pipeline)",0.575,0.583,0.888,0.388,0.448
