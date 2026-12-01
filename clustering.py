@@ -1,7 +1,5 @@
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-from sklearn.datasets import load_breast_cancer
 from sklearn.metrics import silhouette_score, calinski_harabasz_score, davies_bouldin_score, adjusted_rand_score, mutual_info_score,v_measure_score
 from sklearn.preprocessing import StandardScaler
 from sklearn.cluster import KMeans, DBSCAN, Birch, AgglomerativeClustering
