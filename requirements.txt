@@ -13,7 +13,6 @@ pandas==3.1.1
 pillow==13.0.0
 pyparsing==3.3.3
 python-dateutil==4.0.0
-saikit-learn==0.3.1
 scikit-learn==1.9.1
 scipy==1.18.1
 threadpoolctl==3.8.0

@@ -8,7 +8,7 @@ from sklearn.metrics import recall_score, precision_score, f1_score, average_pre
 
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
-X, y = df_prep.get_Xy(df_prep.load_data(True))
+X, y = df_prep.get_XyClasification(df_prep.load_data(True))
 X_train, X_val, X_test, y_train, y_val, y_test = df_prep.split(X, y)
 
 X_train_discrete, kb_bmi  = df_prep.discretize_quatile(X_train, "BMI")
