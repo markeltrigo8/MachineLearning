@@ -4,7 +4,7 @@ from sklearn.preprocessing import KBinsDiscretizer
  
 
 TARGET_CLASIFICATION = "Diabetes_binary"
-TARGET_REGRESSION = "BMI"
+TARGET_REGRESSION = "GenHlth"
 RS = 42
 # Columnas numericas/ordinales a escalar (el resto son binarias)
 NUM_COLS = ["BMI", "GenHlth", "MentHlth", "PhysHlth", "Age", "Education", "Income"]
