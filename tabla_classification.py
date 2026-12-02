@@ -21,9 +21,9 @@ X_test_discrete, _ = df_prep.discretize_uniform(X_test_discrete, "PhysHlth", kb_
 
 bayes = CategoricalNB(alpha=0) #Bayes sin laplace
 bayes_l = CategoricalNB(alpha=1) # Posible cambiar su hyperparametro
-cart_g = DecisionTreeClassifier(criterion="gini", max_depth=5) #Cambiable para optimizar el depth
-cart_e = DecisionTreeClassifier(criterion="entropy", max_depth=5) #Cambiable para optimizar el depth
-rand_for = RandomForestClassifier(n_estimators=100, max_features=5) #Cambiable para optimizar
+cart_g = DecisionTreeClassifier(criterion="gini", max_depth=5, class_weight="balanced", random_state=42) #Cambiable para optimizar el depth
+cart_e = DecisionTreeClassifier(criterion="entropy", max_depth=5, class_weight="balanced", random_state=42) #Cambiable para optimizar el depth
+rand_for = RandomForestClassifier(n_estimators=100, max_features=5, class_weight="balanced", random_state=42) #Cambiable para optimizar
 
 modelos = {
     "Bayes":            [bayes, X_train_discrete, X_test_discrete, y_train, y_test],
