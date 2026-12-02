@@ -1,0 +1,37 @@
+import pandas as pd;
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import KBinsDiscretizer
+TARGET_REGRESSION = "bmi"
+RS = 42
+
+def load_data (drop_duplicates):
+    df = pd.read_csv("./data/diabetes_dataset.csv")
+    if drop_duplicates:
+        df.drop_duplicates().reset_index(drop= True)
+
+    return df
+
+def get_XyRegression(df):
+    X = df.drop(columns= [TARGET_REGRESSION])
+    y=df[TARGET_REGRESSION].astype(int)
+    X = pd.get_dummies(X, drop_first= True)
+    
+    return X,y
+
+def split(X, y):
+    X_temp, X_test, y_temp, y_test = train_test_split (X, y, test_size= 0.2, random_state= RS, stratify= y)
+    X_train, X_val, y_train, y_val = train_test_split(X_temp, y_temp, test_size=0.25, random_state=RS, stratify= y_temp)
+    return X_train, X_val, X_test, y_train, y_val, y_test
+
+
+def main ():
+    df = load_data(True)
+    X, y = get_XyRegression(df)
+    print (X.columns.to_list())
+    print(len(df), "->", len(df.drop_duplicates()))
+    print(df["bmi"].describe())
+    print(df.corr(numeric_only=True)["bmi"].sort_values(ascending=False))
+    print((df["bmi"] == 15).sum())
+    print((df["bmi"] == df["bmi"].max()).sum())   # filas en el máximo (39,2)
+if __name__ == "__main__":
+    main()

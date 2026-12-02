@@ -8,7 +8,6 @@ import pandas as pd
 from sklearn import linear_model
 
 
-
 x_train, x_test, y_train, y_test = train_test_split(X, y, random_state = rs, test_size=0.3)
 
 #Polinomial funciona distinto
