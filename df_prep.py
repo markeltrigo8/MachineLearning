@@ -4,6 +4,7 @@ from sklearn.preprocessing import KBinsDiscretizer
  
 
 TARGET_CLASIFICATION = "Diabetes_binary"
+TARGET_REGRESSION = "BMI"
 RS = 42
 # Columnas numericas/ordinales a escalar (el resto son binarias)
 NUM_COLS = ["BMI", "GenHlth", "MentHlth", "PhysHlth", "Age", "Education", "Income"]
@@ -38,10 +39,15 @@ def discretize_uniform(df, columna, discretizador=None):
     return df, discretizador  
 
 #SEPARAR X, y
-def get_Xy(df):
+def get_XyClasification(df):
     X = df.drop(columns=[TARGET_CLASIFICATION])
     y = df[TARGET_CLASIFICATION].astype(int)
     return X, y
+
+def get_XyRegression(df):
+    X = df.drop(columns= [TARGET_REGRESSION])
+    y=df[TARGET_REGRESSION].astype(int)
+    return X,y
 
 #SEPARAR 60% TRAIN, 20% VALIDATION, 20% TEST
 def split (X, y):
@@ -49,6 +55,17 @@ def split (X, y):
     X_train, X_val, y_train, y_val = train_test_split(X_temp, y_temp, test_size=0.25, random_state=RS, stratify= y_temp)
     return X_train, X_val, X_test, y_train, y_val, y_test
 
+def split_regression(X, y, n_bins=10):
+    # Bins por cuantiles, solo para estratificar (el target sigue siendo continuo)
+    bins = pd.qcut(y, q=n_bins, labels=False, duplicates="drop")
+
+    X_temp, X_test, y_temp, y_test, bins_temp, _ = train_test_split(
+        X, y, bins, test_size=0.2, random_state=RS, stratify=bins
+    )
+    X_train, X_val, y_train, y_val = train_test_split(
+        X_temp, y_temp, test_size=0.25, random_state=RS, stratify=bins_temp
+    )
+    return X_train, X_val, X_test, y_train, y_val, y_test
 
 if __name__ == "__main__":
     df = load_data(True)
