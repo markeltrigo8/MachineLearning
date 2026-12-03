@@ -1,4 +1,4 @@
-import df_prep2
+import df_prep
 import warnings
 import pandas as pd
 from sklearn.naive_bayes import CategoricalNB
@@ -8,20 +8,20 @@ from sklearn.metrics import recall_score, precision_score, f1_score, average_pre
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
 # Sacar todos los Xs e Ys
-X, y = df_prep2.get_XyClasification(df_prep2.load_data(True))
-X_train, X_val, X_test, y_train, y_val, y_test = df_prep2.split(X, y)
+X, y = df_prep.get_XyClasification(df_prep.load_data(True))
+X_train, X_val, X_test, y_train, y_val, y_test = df_prep.split(X, y)
 
-X_train_discrete, kb_bmi  = df_prep2.discretize_quatile(X_train, "bmi")
-X_train_discrete, kb_ment = df_prep2.discretize_uniform(X_train_discrete, "MentHlth")
-X_train_discrete, kb_phys = df_prep2.discretize_uniform(X_train_discrete, "PhysHlth")
+X_train_discrete, kb_bmi  = df_prep.discretize_quatile(X_train, "BMI")
+X_train_discrete, kb_ment = df_prep.discretize_uniform(X_train_discrete, "MentHlth")
+X_train_discrete, kb_phys = df_prep.discretize_uniform(X_train_discrete, "PhysHlth")
 
-X_val_discrete, _ = df_prep2.discretize_quatile(X_val, "BMI", kb_bmi)
-X_val_discrete, _ = df_prep2.discretize_uniform(X_val_discrete, "MentHlth", kb_ment)
-X_val_discrete, _ = df_prep2.discretize_uniform(X_val_discrete, "PhysHlth", kb_phys)
+X_val_discrete, _ = df_prep.discretize_quatile(X_val, "BMI", kb_bmi)
+X_val_discrete, _ = df_prep.discretize_uniform(X_val_discrete, "MentHlth", kb_ment)
+X_val_discrete, _ = df_prep.discretize_uniform(X_val_discrete, "PhysHlth", kb_phys)
 
-X_test_discrete, _ = df_prep2.discretize_quatile(X_test, "BMI", kb_bmi)
-X_test_discrete, _ = df_prep2.discretize_uniform(X_test_discrete, "MentHlth", kb_ment)
-X_test_discrete, _ = df_prep2.discretize_uniform(X_test_discrete, "PhysHlth", kb_phys)
+X_test_discrete, _ = df_prep.discretize_quatile(X_test, "BMI", kb_bmi)
+X_test_discrete, _ = df_prep.discretize_uniform(X_test_discrete, "MentHlth", kb_ment)
+X_test_discrete, _ = df_prep.discretize_uniform(X_test_discrete, "PhysHlth", kb_phys)
 
 # Crear todos los modelos de clasificacion
 bayes = CategoricalNB(alpha=0) #Bayes sin laplace
@@ -48,7 +48,7 @@ matthews = []
 roc_auc = []
 
 # Pruebas para ajustar hyperparametros
-for modelo, x_train, x_val, y_train, y_val in modelos.values():
+for modelo, x_train, x_val, y_train, y_val, _, _ in modelos.values():
     modelo.fit(x_train, y_train)
     y_val_pred = modelo.predict(x_val)
 
