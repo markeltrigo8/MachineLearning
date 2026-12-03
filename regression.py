@@ -10,6 +10,7 @@ from sklearn.metrics import root_mean_squared_error, mean_absolute_error, mean_a
 import pandas as pd
 from sklearn import linear_model
 from sklearn.pipeline import make_pipeline
+from sklearn.feature_selection import SelectKBest, f_regression
 
 
 RS = 42
@@ -31,42 +32,64 @@ def porcentaje_outliers_y(y):
     print(f"Outliers en y (método IQR): {np.mean(outliers_iqr) * 100:.2f}%")
 
 def crearModelos (X_train, X_test, y_train, X_val):
-    poly = PolynomialFeatures(degree=2)
-    X_train_poly = poly.fit_transform(X_train)
-    X_test_poly = poly.transform(X_test)
     
-    #linear = linear_model.LinearRegression()
-    #ridge = linear_model.Ridge()
-    #lasso = linear_model.Lasso(alpha= 0.0001, random_state= RS, selection= "random") #Un alpha tan bajo practicamente hace una linearRegression
-    #elastic = linear_model.ElasticNet(alpha= 0.0001, l1_ratio= 1)
-    #ransac = linear_model.RANSACRegressor(residual_threshold= 3.5, min_samples= 0.05) #Hay muy pocos outliers no es un modelo que merezca la pena
-    #thelsen = linear_model.TheilSenRegressor()
-    hubber = make_pipeline(StandardScaler(),linear_model.HuberRegressor(epsilon=2, max_iter=10000))
-    #treereg = DecisionTreeRegressor()
-    #polynomial = linear_model.LinearRegression()
+
+    linear = linear_model.LinearRegression()
+    ridge = linear_model.Ridge()
+    lasso = linear_model.Lasso(alpha= 0.0001, random_state= RS, selection= "random") #Un alpha tan bajo practicamente hace una linearRegression
+    elastic = linear_model.ElasticNet(alpha= 0.0001, l1_ratio= 1)
+    ransac = linear_model.RANSACRegressor(residual_threshold= 3.5, min_samples= 0.05) #Hay muy pocos outliers no es un modelo que merezca la pena
+    thelsen = linear_model.TheilSenRegressor()
+    hubber = make_pipeline(StandardScaler(),linear_model.HuberRegressor(epsilon=1.5, max_iter=1000))
+    treereg = DecisionTreeRegressor(max_depth= 7, min_samples_leaf= 5, 
+                                    min_samples_split= 10, criterion= "squared_error",
+                                    ccp_alpha= 0.001) #Cambio minimo de los resultados con min_samples_leaf y split
+    #1. Tu modelo base de grado 2 (referencia: R2 = 0.9666, MAE = 0.481)
+    poly_base = make_pipeline(
+        PolynomialFeatures(degree=2, include_bias=False),
+        linear_model.LinearRegression()
+    )
+
+    # 2. Grado 2 escalado + Ridge ligero (controla las 1.081 columnas sin perder variables)
+    poly_ridge = make_pipeline(
+        PolynomialFeatures(degree=2, include_bias=False),
+        StandardScaler(),
+        linear_model.Ridge(alpha=0.1)
+    )
+
+    # 3. Grado 2 escalado + Lasso ligero (elimina solo las interacciones polinómicas inútiles)
+    poly_lassolars = make_pipeline(
+        PolynomialFeatures(degree=2, include_bias=False),
+        StandardScaler(),
+        linear_model.LassoLars(alpha=0.001)
+    )
 
 
 
     modelos = {
-        #"Linear":     (linear,     X_test,      X_train,      y_train,     X_val),
-        #"Ridge":      (ridge,      X_test,      X_train,      y_train,     X_val),
-        #"Lasso":       (lasso,      X_test,      X_train,      y_train,     X_val),
-        #"ElasticNet": (elastic,    X_test,      X_train,      y_train,     X_val),
-        #"RANSAC":     (ransac,     X_test,      X_train,      y_train,     X_val),
-        #"TheilSen":   (thelsen,    X_test,      X_train,      y_train,     X_val),
+        "Linear":     (linear,     X_test,      X_train,      y_train,     X_val),
+        "Ridge":      (ridge,      X_test,      X_train,      y_train,     X_val),
+        "Lasso":       (lasso,      X_test,      X_train,      y_train,     X_val),
+        "ElasticNet": (elastic,    X_test,      X_train,      y_train,     X_val),
+        "RANSAC":     (ransac,     X_test,      X_train,      y_train,     X_val),
+        "TheilSen":   (thelsen,    X_test,      X_train,      y_train,     X_val),
         "Huber":      (hubber,     X_test,      X_train,      y_train,     X_val),
         
-        #"Tree":       (treereg,    X_test,      X_train,      y_train,     X_val),
-        #"Polynomial": (polynomial, X_test_poly, X_train_poly, y_train,     X_val),
+        "Tree":       (treereg,    X_test,      X_train,      y_train,     X_val),
+        "Poly base": (poly_base, X_test, X_train, y_train,     X_val),
+        "Poly ridge": (poly_ridge, X_test, X_train, y_train,     X_val),
+        "Poly lasso": (poly_lassolars, X_test, X_train, y_train,     X_val)
     }
+    print("modelos creados")
     return modelos
 
 def entrenarModelos (modelos):
     for nombre, ( modelo, X_test, X_train, y_train, X_val) in modelos.items():
-        entrenarModelo(modelo, X_train, y_train)
+        entrenarModelo(modelo, X_train, y_train, nombre)
 
-def entrenarModelo(modelo, X_train, y_train):
+def entrenarModelo(modelo, X_train, y_train, nombre):
     modelo.fit(X_train, y_train)
+    print("Modelo: ", nombre, "entrenado")
 
 #validate models for hyperparameters
 def validation(modelos, y_val):
@@ -134,10 +157,11 @@ def main ():
     #Separar X e y
     X, y = get_XyRegression(df)
 
-    porcentaje_outliers_y(y)
+    #porcentaje_outliers_y(y)
     #Separar el dataset en train, validation, test
 
     X_train, X_val, X_test, y_train, y_val, y_test = split(X, y)
+    
     #Crear los modelos
     modelos = crearModelos(X_train, X_test, y_train, X_val)
     #Entrenar los modelos
