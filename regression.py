@@ -1,20 +1,26 @@
-from df_prep2 import split, load_data, get_XyRegression
-import df_prep
-import pandas as pd
-from sklearn.tree import DecisionTreeRegressor
-from sklearn.svm import SVR
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 import numpy as np
-from sklearn.metrics import root_mean_squared_error, mean_absolute_error, mean_absolute_percentage_error, mean_squared_log_error, r2_score
 import pandas as pd
 from sklearn import linear_model
-from sklearn.pipeline import make_pipeline
 from sklearn.feature_selection import SelectKBest, f_regression
+from sklearn.metrics import (
+    mean_absolute_error,
+    mean_absolute_percentage_error,
+    mean_squared_log_error,
+    r2_score,
+    root_mean_squared_error,
+)
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.svm import SVR
+from sklearn.tree import DecisionTreeRegressor
 
+import df_prep
+from df_prep2 import get_XyRegression, load_data, split
 
 RS = 42
 import numpy as np
+
 
 def porcentaje_outliers_y(y):
     # 1. Método MAD (Z-score modificado de Iglewicz y Hoaglin)
