@@ -52,6 +52,7 @@ def crearModelos (X_train, X_test, y_train, X_val):
     X_train_gpr = X_train[:3000]
     y_train_gpr = y_train[:3000]
 
+    
     linear = linear_model.LinearRegression()
     SGDRegressor = make_pipeline(StandardScaler(), linear_model.SGDRegressor())
     ridge = linear_model.Ridge()
@@ -84,9 +85,9 @@ def crearModelos (X_train, X_test, y_train, X_val):
     )
 
     quantile = linear_model.QuantileRegressor()
-    svr = make_pipeline(StandardScaler(), SVR(C= 30, cache_size= 4000, kernel= "rbf", gamma= "scale"))
-    nu_svr = make_pipeline(StandardScaler(), NuSVR(C=30, cache_size= 4000, kernel="rbf", gamma= "scale"))
-    linear_svr = make_pipeline(StandardScaler(), LinearSVR(C=30, max_iter= 10000))
+    svr = make_pipeline(StandardScaler(), SVR(C= 30,  kernel= "rbf", gamma= "scale", epsilon= 0.01))
+    nu_svr = make_pipeline(StandardScaler(), NuSVR(C=30, kernel="rbf", gamma= "scale", nu= 0.2))
+    linear_svr = make_pipeline(StandardScaler(), LinearSVR(C=30, max_iter= 10000, epsilon= 0.01))
 
     kernel = ConstantKernel(1.0) * RBF(length_scale=1.0) + WhiteKernel(noise_level=1.0)
 
@@ -107,24 +108,24 @@ def crearModelos (X_train, X_test, y_train, X_val):
     knn = make_pipeline(StandardScaler(), KNeighborsRegressor(weights= "distance", n_jobs= 1, n_neighbors= 5))
 
     modelos = {
-        #"Linear":       (linear,     X_test,      X_train,      y_train,     X_val),
-        #"Ridge":        (ridge,      X_test,      X_train,      y_train,     X_val),
-        #"Lasso":        (lasso,      X_test,      X_train,      y_train,     X_val),
-        #"ElasticNet":   (elastic,    X_test,      X_train,      y_train,     X_val),
-        #"SGDRegressor": (SGDRegressor, X_test,    X_train,      y_train,     X_val),
-        #"RANSAC":       (ransac,     X_test,      X_train,      y_train,     X_val),
-        #"TheilSen":     (thelsen,    X_test,      X_train,      y_train,     X_val),
-        #"Huber":        (hubber,     X_test,      X_train,      y_train,     X_val),
-        #"Tree":         (treereg,    X_test,      X_train,      y_train,     X_val),
-        #"Poly base":    (poly_base,  X_test,      X_train,      y_train,     X_val),
-        #"Poly ridge":   (poly_ridge, X_test,      X_train,      y_train,     X_val),
-        #"Poly lasso":   (poly_lassolars, X_test,  X_train,      y_train,     X_val),
-        #"Quantile":   (quantile,X_test,  X_train,      y_train,     X_val),
+        "Linear":       (linear,     X_test,      X_train,      y_train,     X_val),
+        "Ridge":        (ridge,      X_test,      X_train,      y_train,     X_val),
+        "Lasso":        (lasso,      X_test,      X_train,      y_train,     X_val),
+        "ElasticNet":   (elastic,    X_test,      X_train,      y_train,     X_val),
+        "SGDRegressor": (SGDRegressor, X_test,    X_train,      y_train,     X_val),
+        "RANSAC":       (ransac,     X_test,      X_train,      y_train,     X_val),
+        "TheilSen":     (thelsen,    X_test,      X_train,      y_train,     X_val),
+        "Huber":        (hubber,     X_test,      X_train,      y_train,     X_val),
+        "Tree":         (treereg,    X_test,      X_train,      y_train,     X_val),
+        "Poly base":    (poly_base,  X_test,      X_train,      y_train,     X_val),
+        "Poly ridge":   (poly_ridge, X_test,      X_train,      y_train,     X_val),
+        "Poly lasso":   (poly_lassolars, X_test,  X_train,      y_train,     X_val),
+        "Quantile":   (quantile,X_test,  X_train,      y_train,     X_val),
         "SVR":        (svr,        X_test, X_train_sub, y_train_sub, X_val),
         "NuSVR":      (nu_svr,     X_test, X_train_sub, y_train_sub, X_val),
         "LinearSVR":  (linear_svr, X_test, X_train, y_train, X_val),
-        #"GPR": (gpr_optimo, X_test, X_train_gpr, y_train_gpr, X_val),
-        #"KNN":   (knn, X_test,      X_train,      y_train,     X_val),
+        "GPR": (gpr_optimo, X_test, X_train_gpr, y_train_gpr, X_val),
+        "KNN":   (knn, X_test,      X_train,      y_train,     X_val),
     }
     print("modelos creados")
     return modelos
@@ -234,10 +235,12 @@ def main ():
     #Entrenar los modelos
     entrenarModelos(modelos)
     #Verificar los modelos
+    print(" ======== HYPERPARAMETERS VALIDATION ======== ")
     validationResult = validation(modelos, y_val)
     print(validationResult)
-    #resultados = verificarModelos(modelos, y_test)
-    #print(resultados)
+    print(" ======== FINAL TEST ======== ")
+    resultados = verificarModelos(modelos, y_test)
+    print(resultados)
 
 if __name__ == "__main__":
     main()
