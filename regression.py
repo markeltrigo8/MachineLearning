@@ -2,8 +2,7 @@ from df_prep2 import split, load_data, get_XyRegression
 import df_prep
 import pandas as pd
 from sklearn.tree import DecisionTreeRegressor
-from sklearn.svm import SVR
-from sklearn.model_selection import train_test_split
+from sklearn.svm import SVR, NuSVR, LinearSVR
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 import numpy as np
 from sklearn.metrics import root_mean_squared_error, mean_absolute_error, mean_absolute_percentage_error, mean_squared_log_error, r2_score
@@ -11,7 +10,10 @@ import pandas as pd
 from sklearn import linear_model
 from sklearn.pipeline import make_pipeline
 from sklearn.feature_selection import SelectKBest, f_regression
-
+from sklearn.gaussian_process import GaussianProcessRegressor
+from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
+from sklearn.compose import TransformedTargetRegressor
+from sklearn.neighbors import KNeighborsRegressor
 
 RS = 42
 import numpy as np
@@ -32,9 +34,14 @@ def porcentaje_outliers_y(y):
     print(f"Outliers en y (método IQR): {np.mean(outliers_iqr) * 100:.2f}%")
 
 def crearModelos (X_train, X_test, y_train, X_val):
-    
+
+    X_train_sub = X_train[:10000]
+    y_train_sub = y_train[:10000]
+    X_train_gpr = X_train[:3000]
+    y_train_gpr = y_train[:3000]
 
     linear = linear_model.LinearRegression()
+    SGDRegressor = make_pipeline(StandardScaler(), linear_model.SGDRegressor())
     ridge = linear_model.Ridge()
     lasso = linear_model.Lasso(alpha= 0.0001, random_state= RS, selection= "random") #Un alpha tan bajo practicamente hace una linearRegression
     elastic = linear_model.ElasticNet(alpha= 0.0001, l1_ratio= 1)
@@ -64,21 +71,48 @@ def crearModelos (X_train, X_test, y_train, X_val):
         linear_model.LassoLars(alpha=0.001)
     )
 
+    quantile = linear_model.QuantileRegressor()
+    svr = make_pipeline(StandardScaler(), SVR(C= 30, cache_size= 4000, kernel= "rbf", gamma= "scale"))
+    nu_svr = make_pipeline(StandardScaler(), NuSVR(C=30, cache_size= 4000, kernel="rbf", gamma= "scale"))
+    linear_svr = make_pipeline(StandardScaler(), LinearSVR(C=30, max_iter= 10000))
 
+    kernel = ConstantKernel(1.0) * RBF(length_scale=1.0) + WhiteKernel(noise_level=1.0)
+
+    gpr_base = make_pipeline(
+    StandardScaler(),
+    GaussianProcessRegressor(
+        kernel=kernel,
+        n_restarts_optimizer=2,   # Evita quedarse atrapado en un mal ajuste del kernel
+        normalize_y=False,        # Ya lo normalizamos con TransformedTargetRegressor
+        random_state=RS
+    )
+)
+
+    gpr_optimo = TransformedTargetRegressor(
+        regressor=gpr_base,
+        transformer=StandardScaler()
+    )
+    knn = make_pipeline(StandardScaler(), KNeighborsRegressor(weights= "distance", n_jobs= 1, n_neighbors= 5))
 
     modelos = {
-        "Linear":     (linear,     X_test,      X_train,      y_train,     X_val),
-        "Ridge":      (ridge,      X_test,      X_train,      y_train,     X_val),
-        "Lasso":       (lasso,      X_test,      X_train,      y_train,     X_val),
-        "ElasticNet": (elastic,    X_test,      X_train,      y_train,     X_val),
-        "RANSAC":     (ransac,     X_test,      X_train,      y_train,     X_val),
-        "TheilSen":   (thelsen,    X_test,      X_train,      y_train,     X_val),
-        "Huber":      (hubber,     X_test,      X_train,      y_train,     X_val),
-        
-        "Tree":       (treereg,    X_test,      X_train,      y_train,     X_val),
-        "Poly base": (poly_base, X_test, X_train, y_train,     X_val),
-        "Poly ridge": (poly_ridge, X_test, X_train, y_train,     X_val),
-        "Poly lasso": (poly_lassolars, X_test, X_train, y_train,     X_val)
+        #"Linear":       (linear,     X_test,      X_train,      y_train,     X_val),
+        #"Ridge":        (ridge,      X_test,      X_train,      y_train,     X_val),
+        #"Lasso":        (lasso,      X_test,      X_train,      y_train,     X_val),
+        #"ElasticNet":   (elastic,    X_test,      X_train,      y_train,     X_val),
+        #"SGDRegressor": (SGDRegressor, X_test,    X_train,      y_train,     X_val),
+        #"RANSAC":       (ransac,     X_test,      X_train,      y_train,     X_val),
+        #"TheilSen":     (thelsen,    X_test,      X_train,      y_train,     X_val),
+        #"Huber":        (hubber,     X_test,      X_train,      y_train,     X_val),
+        #"Tree":         (treereg,    X_test,      X_train,      y_train,     X_val),
+        #"Poly base":    (poly_base,  X_test,      X_train,      y_train,     X_val),
+        #"Poly ridge":   (poly_ridge, X_test,      X_train,      y_train,     X_val),
+        #"Poly lasso":   (poly_lassolars, X_test,  X_train,      y_train,     X_val),
+        #"Quantile":   (quantile,X_test,  X_train,      y_train,     X_val),
+        "SVR":        (svr,        X_test, X_train_sub, y_train_sub, X_val),
+        "NuSVR":      (nu_svr,     X_test, X_train_sub, y_train_sub, X_val),
+        "LinearSVR":  (linear_svr, X_test, X_train, y_train, X_val),
+        #"GPR": (gpr_optimo, X_test, X_train_gpr, y_train_gpr, X_val),
+        #"KNN":   (knn, X_test,      X_train,      y_train,     X_val),
     }
     print("modelos creados")
     return modelos
@@ -99,16 +133,29 @@ def validation(modelos, y_val):
     rmse_S = []
     msle_S = []
     r2_S = []
+    r2_adj = []
     
     for nombre, (  modelo, X_test, X_train, y_train, X_val) in modelos.items():
         y_pred_val = modelo.predict(X_val)         
-    
+
+       
+
         nombres.append(nombre)
         mae_S.append(mean_absolute_error(y_val, y_pred_val))
         mape_S.append(mean_absolute_percentage_error(y_val, y_pred_val))
         rmse_S.append(root_mean_squared_error(y_val, y_pred_val))
-        msle_S.append(mean_squared_log_error(y_val, y_pred_val))
+        try:
+            msle_S.append(mean_squared_log_error(y_val, y_pred_val))
+        except ValueError:
+            msle_S.append(np.nan)
         r2_S.append(r2_score(y_val, y_pred_val))
+        r2 = r2_score(y_val, y_pred_val)
+        
+        N = X_val.shape[0]
+        k = X_val.shape[1]
+        
+        r2_adj.append(1 - ((1 - r2) * (N - 1) / (N - k - 1)))
+
     
     
     resultados = pd.DataFrame({
@@ -118,6 +165,7 @@ def validation(modelos, y_val):
         "RMSE": rmse_S,
         "MSLE": msle_S,
         "R2": r2_S,
+        "R2_adj": r2_adj
     })
     return resultados
     
@@ -128,6 +176,7 @@ def verificarModelos (modelos, y_test):
     rmse_S = []
     msle_S = []
     r2_S = []
+    r2_adj = []
 
     for nombre, ( modelo, X_test, X_train, y_train, X_val) in modelos.items():
         y_pred = modelo.predict(X_test)
@@ -138,7 +187,8 @@ def verificarModelos (modelos, y_test):
         rmse_S.append(root_mean_squared_error(y_test, y_pred))
         msle_S.append(mean_squared_log_error(y_test, y_pred))
         r2_S.append(r2_score(y_test, y_pred))
-
+        r2_adj.append(adjusted_r2_score(y_test, y_pred, X_val.shape[1]))
+    
 
     resultados = pd.DataFrame({
         "Modelo": nombres,
@@ -147,9 +197,14 @@ def verificarModelos (modelos, y_test):
         "RMSE": rmse_S,
         "MSLE": msle_S,
         "R2": r2_S,
+        "R2_adj": r2_adj
     })
     return resultados
 
+def adjusted_r2_score(y_true, y_pred, n_features):
+    r2 = r2_score(y_true, y_pred)
+    n_samples = len(y_true)
+    return 1 - ((1 - r2) * (n_samples - 1) / (n_samples - n_features - 1))
 
 def main ():
     #Cargar el dataset
