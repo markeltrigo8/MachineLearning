@@ -3,14 +3,14 @@ import os
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.cluster import KMeans, DBSCAN, Birch, AgglomerativeClustering
+from sklearn.cluster import DBSCAN, AgglomerativeClustering, Birch, KMeans
 from sklearn.compose import ColumnTransformer
 from sklearn.metrics import (
-    silhouette_score,
+    adjusted_rand_score,
     calinski_harabasz_score,
     davies_bouldin_score,
-    adjusted_rand_score,
     normalized_mutual_info_score,
+    silhouette_score,
 )
 from sklearn.mixture import GaussianMixture
 from sklearn.neighbors import NearestNeighbors
