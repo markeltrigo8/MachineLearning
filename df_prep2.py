@@ -18,12 +18,12 @@ def get_XyClasification(df):
     y = df[TARGET_CLASIFICATION].astype(int)
     return X, y
 
-def get_XyRegression(df):
-    X = df.drop(columns= [TARGET_REGRESSION] + ["diabetes_risk_score"])
-    y=df[TARGET_REGRESSION].astype(float)
-    X = pd.get_dummies(X, drop_first= True)
-    
-    return X,y
+def get_XyRegression(df, drop_cols = None):
+    drop_cols = drop_cols or []
+    X = df.drop(columns=[TARGET_REGRESSION] + drop_cols)
+    y = df[TARGET_REGRESSION].astype(float)
+    X = pd.get_dummies(X, drop_first=True)
+    return X, y
 
 def split(X, y):
     X_temp, X_test, y_temp, y_test = train_test_split (X, y, test_size= 0.2, random_state= RS, stratify= y)
