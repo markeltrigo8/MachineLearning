@@ -1,7 +1,9 @@
-import pandas as pd;
+import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import KBinsDiscretizer
+
 TARGET_REGRESSION = "bmi"
+TARGET_CLASIFICATION = "diagnosed_diabetes"
 RS = 42
 
 def load_data (drop_duplicates):
@@ -10,6 +12,11 @@ def load_data (drop_duplicates):
         df.drop_duplicates().reset_index(drop= True)
 
     return df
+
+def get_XyClasification(df):
+    X = df.drop(columns=[TARGET_CLASIFICATION])
+    y = df[TARGET_CLASIFICATION].astype(int)
+    return X, y
 
 def get_XyRegression(df):
     X = df.drop(columns= [TARGET_REGRESSION])
@@ -33,5 +40,27 @@ def main ():
     print(df.corr(numeric_only=True)["bmi"].sort_values(ascending=False))
     print((df["bmi"] == 15).sum())
     print((df["bmi"] == df["bmi"].max()).sum())   # filas en el máximo (39,2)
+
+#FUNCIONES HECHAS CON AYUDA DE LA IA PARA ENTENDER COMO FUNCIONA
+#DISCRETIZAR VALORES NUMERICOS POR VALOR
+def discretize_quatile(df, columna, discretizador=None):
+    df = df.copy()
+    if discretizador is None:
+        discretizador = KBinsDiscretizer(n_bins=5, encode='ordinal', strategy='quantile')
+        df[[columna]] = discretizador.fit_transform(df[[columna]])
+    else:
+        df[[columna]] = discretizador.transform(df[[columna]])
+    return df, discretizador
+
+#DISCRETIZAR VALORES NUMERICOS UNIFORMEMENTE
+def discretize_uniform(df, columna, discretizador=None):
+    df = df.copy()
+    if discretizador is None:
+        discretizador = KBinsDiscretizer(n_bins=5, encode='ordinal', strategy='uniform')
+        df[[columna]] = discretizador.fit_transform(df[[columna]])
+    else:
+        df[[columna]] = discretizador.transform(df[[columna]])
+    return df, discretizador
+
 if __name__ == "__main__":
     main()
