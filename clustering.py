@@ -3,20 +3,20 @@ import os
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.cluster import KMeans, DBSCAN, Birch, AgglomerativeClustering
+from sklearn.cluster import DBSCAN, AgglomerativeClustering, Birch, KMeans
 from sklearn.compose import ColumnTransformer
 from sklearn.metrics import (
-    silhouette_score,
+    adjusted_rand_score,
     calinski_harabasz_score,
     davies_bouldin_score,
-    adjusted_rand_score,
     normalized_mutual_info_score,
+    silhouette_score,
 )
 from sklearn.mixture import GaussianMixture
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-RS = 123
+RS = 42
 DATA_PATH = "./data/diabetes_dataset.csv"
 OUT_DIR = "./figures"
 TARGET = "diagnosed_diabetes"
@@ -30,7 +30,7 @@ BIN_COLS = ["family_history_diabetes", "hypertension_history", "cardiovascular_h
 CAT_COLS = ["gender", "ethnicity","education_level","income_level","employment_status","smoking_status"]
 CAT_PROFILE = ["diabetes_stage", "gender", "smoking_status", "income_level"]
 
-N_SAMPLE = 15000
+N_SAMPLE = 8000
 K_RANGE = range(2,11)
 K_FINAL = 4
 BIRCH_THRESHOLD = 2.0
