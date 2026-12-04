@@ -19,17 +19,44 @@ from sklearn.metrics import (
     root_mean_squared_error,
 )
 from sklearn.model_selection import train_test_split
-from sklearn.pipeline import make_pipeline
+from sklearn.pipeline import make_pipeline, Pipeline
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 from sklearn.svm import SVR
 from sklearn.tree import DecisionTreeRegressor
-from df_prep2 import get_XyRegression, load_data, split
+from df_prep2 import get_XyRegression, load_data, split_bins
 
 
 RS = 42
 import numpy as np
 
+def n_regresores(modelo, X):
+    """Número de regresores que el modelo usa realmente (np.nan si no está definido)."""
+    # Desenvolver TransformedTargetRegressor (caso GPR)
+    if isinstance(modelo, TransformedTargetRegressor):
+        modelo = modelo.regressor_
 
+    # Separar pasos previos y estimador final
+    if isinstance(modelo, Pipeline):
+        pasos = [p for _, p in modelo.steps[:-1]]
+        final = modelo.steps[-1][1]
+    else:
+        pasos, final = [], modelo
+
+    # Modelos donde R2 ajustado no está bien definido
+    if isinstance(final, (SVR, NuSVR, KNeighborsRegressor,
+                          DecisionTreeRegressor, GaussianProcessRegressor)):
+        return np.nan
+
+    # Modelos con selección de variables: coeficientes distintos de cero
+    if isinstance(final, (linear_model.Lasso, linear_model.LassoLars, linear_model.ElasticNet)):
+        return int(np.count_nonzero(final.coef_))
+
+    # Polinómicos: columnas generadas por PolynomialFeatures
+    for paso in pasos:
+        if isinstance(paso, PolynomialFeatures):
+            return paso.n_output_features_
+
+    return X.shape[1]
 def porcentaje_outliers_y(y):
     # 1. Método MAD (Z-score modificado de Iglewicz y Hoaglin)
     mediana = np.median(y)
@@ -162,12 +189,8 @@ def validation(modelos, y_val):
         except ValueError:
             msle_S.append(np.nan)
         r2_S.append(r2_score(y_val, y_pred_val))
-        r2 = r2_score(y_val, y_pred_val)
         
-        N = X_val.shape[0]
-        k = X_val.shape[1]
-        
-        r2_adj.append(1 - ((1 - r2) * (N - 1) / (N - k - 1)))
+        r2_adj.append(adjusted_r2_score(y_val, y_pred_val, n_regresores(modelo, X_val)))
 
     
     
@@ -200,7 +223,7 @@ def verificarModelos (modelos, y_test):
         rmse_S.append(root_mean_squared_error(y_test, y_pred))
         msle_S.append(mean_squared_log_error(y_test, y_pred))
         r2_S.append(r2_score(y_test, y_pred))
-        r2_adj.append(adjusted_r2_score(y_test, y_pred, X_val.shape[1]))
+        r2_adj.append(adjusted_r2_score(y_test, y_pred, n_regresores(modelo, X_test)))
     
 
     resultados = pd.DataFrame({
@@ -214,10 +237,14 @@ def verificarModelos (modelos, y_test):
     })
     return resultados
 
-def adjusted_r2_score(y_true, y_pred, n_features):
+def adjusted_r2_score(y_true, y_pred, p):
+    if np.isnan(p):
+        return np.nan
+    n = len(y_true)
+    if n - p - 1 <= 0:
+        return np.nan
     r2 = r2_score(y_true, y_pred)
-    n_samples = len(y_true)
-    return 1 - ((1 - r2) * (n_samples - 1) / (n_samples - n_features - 1))
+    return 1 - (1 - r2) * (n - 1) / (n - p - 1)
 
 def main ():
     #Cargar el dataset
@@ -228,7 +255,7 @@ def main ():
     #porcentaje_outliers_y(y)
     #Separar el dataset en train, validation, test
 
-    X_train, X_val, X_test, y_train, y_val, y_test = split(X, y)
+    X_train, X_val, X_test, y_train, y_val, y_test = split_bins(X, y)
     
     #Crear los modelos
     modelos = crearModelos(X_train, X_test, y_train, X_val)
