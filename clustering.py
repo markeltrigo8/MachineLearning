@@ -17,7 +17,7 @@ from sklearn.mixture import GaussianMixture
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-RS = 42
+RS = 123
 DATA_PATH = "./data/diabetes_dataset.csv"
 OUT_DIR = "./figures"
 TARGET = "diagnosed_diabetes"
@@ -81,15 +81,15 @@ FEATURE_SETS = {
     "lifestyle": LIFESTYLE_COLS,
 }
 
-FEATURE_SET = "all"
+FEATURE_SET = "clinical"
 
 CAT_PROFILE = ["diabetes_stage", "gender", "smoking_status", "income_level"]
 
-N_SAMPLE = 8000
+N_SAMPLE = 15000
 K_RANGE = range(2,11)
 K_FINAL = 4
 BIRCH_THRESHOLD = 2.0
-RUN_COMPARISON = True
+RUN_COMPARISON = False
 
 # ----------------------------------------------------------------------------
 # DATOS
@@ -258,7 +258,7 @@ def profile_clusters(df, labels):
     profile["pct_total"] = profile["n"] / len(d)*100
     profile["diabetes_%"] = g[TARGET].mean() * 100
     profile = profile.join(g[num_cols].mean())
-    profile = profile.join(g[BIN_COLS].mean()*100, rsuffix="_%")
+    profile = profile.join((g[BIN_COLS].mean() * 100).add_suffix("_%"))
     return profile, num_cols
 
 
@@ -306,8 +306,10 @@ def compare_configs(df, y, ks=(3, 4, 5)):
     configs = {
         "all": FEATURE_SETS["all"],
         "clinical": FEATURE_SETS["clinical"],
+        "lifestyle": FEATURE_SETS["lifestyle"],
         "all + markers": FEATURE_SETS["all"] + MARKERS,
         "clinical + markers": FEATURE_SETS["clinical"] + MARKERS,
+        "lifestyle + markers": FEATURE_SETS["lifestyle"] + MARKERS,
     }
     rows = []
     for name, cols in configs.items():
@@ -316,6 +318,18 @@ def compare_configs(df, y, ks=(3, 4, 5)):
             print(f" {name}, k={k} done")
     return pd.DataFrame(rows)
 
+
+def stability_check(X, labels_full, k=K_FINAL, n_rep=5, frac=0.5):
+    """ARI between the full-data clustering and clusterings fitted on random subsets."""
+    aris = []
+    for r in range(n_rep):
+        rng = np.random.default_rng(r)
+        sub = rng.choice(len(X), size=int(len(X) * frac), replace=False)
+        km_sub = KMeans(n_clusters=k, init="k-means++", n_init=10, random_state=r).fit(X[sub])
+        aris.append(adjusted_rand_score(labels_full, km_sub.predict(X)))
+    print(f"Stability ARI (fit on {frac:.0%}, predict all): "
+          f"mean={np.mean(aris):.3f}, min={np.min(aris):.3f}")
+    return aris
 # ----------------------------------------------------------------------------
 # MAIN
 # ----------------------------------------------------------------------------
@@ -357,6 +371,8 @@ def main():
     print(f"\nFinal Model: K-means with k={K_FINAL}")
     print(pd.Series(evaluate(X_s, labels[idx], y_s)).round(3))
     print(f"Cramer's V (cluster vs diagnosis): {cramers_v(labels, y):.3f}")
+
+    stability_check(X, labels)
 
     # 5. Profiling
     profile, num_all = profile_clusters(df, labels)
