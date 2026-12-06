@@ -17,7 +17,7 @@ from sklearn.mixture import GaussianMixture
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-RS = 123
+RS = 42
 DATA_PATH = "./data/diabetes_dataset.csv"
 OUT_DIR = "./figures"
 TARGET = "diagnosed_diabetes"
@@ -85,7 +85,7 @@ FEATURE_SET = "clinical"
 
 CAT_PROFILE = ["diabetes_stage", "gender", "smoking_status", "income_level"]
 
-N_SAMPLE = 15000
+N_SAMPLE = 8000
 K_RANGE = range(2,11)
 K_FINAL = 4
 BIRCH_THRESHOLD = 2.0
@@ -171,13 +171,21 @@ def sweep_k(X, y, ks = K_RANGE):
     return pd.DataFrame(rows)
 
 
-def dbscan_grid(X, y, eps_list= (2.0,3.0,4.0,5.0), min_samples_list = (10, 30)):
-    "Try DBSCAN for different eps and min_samples and return the metrics"
+def dbscan_grid(X, y, min_samples_list=(10, 30), quantiles=(0.5, 0.75, 0.9, 0.95, 0.99)):
+    """Try DBSCAN with eps taken from percentiles of the k-distance curve, so the
+    grid adapts to the number of dimensions, and return the metrics."""
     rows = []
-    for eps in eps_list:
-        for min_samples in min_samples_list:
+    for min_samples in min_samples_list:
+        dist, _ = NearestNeighbors(n_neighbors=min_samples).fit(X).kneighbors(X)
+        for q, eps in zip(quantiles, np.quantile(dist[:, -1], quantiles)):
             labels = DBSCAN(eps=eps, min_samples=min_samples).fit_predict(X)
-            row = {"Model": "DBSCAN", "eps": eps, "min_samples": min_samples, **evaluate(X,labels,y)}
+            row = {
+                "Model": "DBSCAN",
+                "eps": round(float(eps), 2),
+                "min_samples": min_samples,
+                "eps_percentile": q,
+                **evaluate(X, labels, y),
+            }
             rows.append(row)
     return pd.DataFrame(rows)
 
@@ -357,12 +365,16 @@ def main():
     print("\nSweep of k...")
     sweep = sweep_k(X_s, y_s)
     sweep.to_csv(f"{OUT_DIR}/sweep_k.csv", index=False)
+    sweep[sweep["k"] == K_FINAL][
+        ["Model", "Silhouette", "Calinski-Harabasz", "Davies-Bouldin", "ARI", "NMI"]
+    ].to_csv(f"{OUT_DIR}/table_models_k{K_FINAL}.csv", index=False)
     print(sweep.round(3).to_string(index=False))
     plot_sweep(sweep)
 
     print("\nDBSCAN...")
     plot_kdistance(X_s)
     db = dbscan_grid(X_s, y_s)
+    db.to_csv(f"{OUT_DIR}/dbscan_grid.csv", index=False)
     print(db.round(3).to_string(index=False))
 
     # 4. Final model (change K_FINAL / the model according to the sweep)
