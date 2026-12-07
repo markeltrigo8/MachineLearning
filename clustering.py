@@ -79,6 +79,7 @@ FEATURE_SETS = {
     "all": NUM_COLS + BIN_COLS + CAT_COLS,
     "clinical": CLINICAL_COLS,
     "lifestyle": LIFESTYLE_COLS,
+    "clinical + lifestyle": CLINICAL_COLS + LIFESTYLE_COLS,
 }
 
 FEATURE_SET = "clinical"
@@ -315,9 +316,11 @@ def compare_configs(df, y, ks=(3, 4, 5)):
         "all": FEATURE_SETS["all"],
         "clinical": FEATURE_SETS["clinical"],
         "lifestyle": FEATURE_SETS["lifestyle"],
+        "clinical + lifestyle": FEATURE_SETS["clinical + lifestyle"],
         "all + markers": FEATURE_SETS["all"] + MARKERS,
         "clinical + markers": FEATURE_SETS["clinical"] + MARKERS,
         "lifestyle + markers": FEATURE_SETS["lifestyle"] + MARKERS,
+        "clinical + lifestyle + markers": FEATURE_SETS["clinical + lifestyle"] + MARKERS,
     }
     rows = []
     for name, cols in configs.items():
