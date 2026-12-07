@@ -36,9 +36,11 @@ RS = 42
 SCORING = "neg_root_mean_squared_error"   # métrica que se optimiza en la búsqueda
 CV = KFold(n_splits=3, shuffle=True, random_state=RS)
 
-# Columnas que se quitan de X (ajusta según el experimento de ablación)
-DROP_COLS = ["diabetes_risk_score"]
+DROP_COLS_SIN_PRUEBAS = ['diagnosed_diabetes','diabetes_stage','glucose_fasting','glucose_postprandial',
+                         'insulin_level','cholesterol_total','hdl_cholesterol','ldl_cholesterol','triglycerides', 'hba1c',]
 
+# 2. Escenario clínico / con analítica de sangre (incluye lípidos, insulina y glucosa en ayunas)
+DROP_COLS_CON_PRUEBAS = ['diagnosed_diabetes','diabetes_stage','diabetes_risk_score','glucose_postprandial',]
 warnings.filterwarnings("ignore", message="The total space of parameters")
 
 
@@ -391,9 +393,9 @@ def main():
 
     df = load_data(True)
     print("Duplicados:", df.duplicated().sum())
-
-    X, y = get_XyRegression(df, drop_cols=DROP_COLS)
-    print(f"Columnas eliminadas de X: {DROP_COLS} | X: {X.shape}")
+    #PRIMERO CREAR MODELO SIN PRUBEAS MEDICAS
+    X, y = get_XyRegression(df, drop_cols=DROP_COLS_SIN_PRUEBAS)
+    print(f"Columnas eliminadas de X: {DROP_COLS_SIN_PRUEBAS} | X: {X.shape}")
 
     X_train, X_val, X_test, y_train, y_val, y_test = split_regression(X, y)
     print(f"Train: {len(X_train)} | Val: {len(X_val)} | Test: {len(X_test)}")
@@ -419,6 +421,36 @@ def main():
     print(test)
     print(f"\nResultado en test del modelo seleccionado en validación ({ganador}):")
     print(test[test["Modelo"] == ganador].to_string(index=False))
+    
+    #print("================ MODELO CON PRUEBAS MEDICAS ================")
+    #CREAR MODELO CON PRUEBAS MEDICAS
+    #X, y = get_XyRegression(df, drop_cols=DROP_COLS_CON_PRUEBAS)
+    #print(f"Columnas eliminadas de X: {DROP_COLS_CON_PRUEBAS} | X: {X.shape}")
+    
+    #X_train, X_val, X_test, y_train, y_val, y_test = split_regression(X, y)
+    #print(f"Train: {len(X_train)} | Val: {len(X_val)} | Test: {len(X_test)}")
+    
+    # 1. Búsqueda de hiperparámetros (solo con train)
+    #print("\n ======== HYPERPARAMETER SEARCH (CV sobre train) ======== ")
+    #busquedas = crear_busquedas()
+    #mejores, resumen = buscar_hiperparametros(busquedas, X_train, y_train)
+    #print("\n ======== SEARCH SUMMARY ======== ")
+    #print(resumen.to_string(index=False))
+    
+    # 2. Validación: aquí se elige el ganador
+    #print("\n ======== HYPERPARAMETERS VALIDATION ======== ")
+    #val = evaluar(mejores, X_val, y_val)
+    #print(val)
+    
+    #ganador = val.loc[val["RMSE"].idxmin(), "Modelo"]
+    #print(f"\nMejor modelo según RMSE en validación: {ganador}")
+    
+    # 3. Test (misma tabla que antes, para el paper)
+    #print("\n ======== FINAL TEST ======== ")
+    #test = evaluar(mejores, X_test, y_test)
+    #print(test)
+    #print(f"\nResultado en test del modelo seleccionado en validación ({ganador}):")
+    #print(test[test["Modelo"] == ganador].to_string(index=False))
 
 
 if __name__ == "__main__":

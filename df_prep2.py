@@ -2,7 +2,7 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import KBinsDiscretizer
 
-TARGET_REGRESSION = "bmi"
+TARGET_REGRESSION = "diabetes_risk_score"
 TARGET_CLASIFICATION = "diagnosed_diabetes"
 RS = 42
 

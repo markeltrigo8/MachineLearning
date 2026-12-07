@@ -249,6 +249,9 @@ def adjusted_r2_score(y_true, y_pred, p):
 def main ():
     #Cargar el dataset
     df = load_data(True)
+
+    matriz_corr = df.corr()
+    
     #Separar X e y
     X, y = get_XyRegression(df)
 
