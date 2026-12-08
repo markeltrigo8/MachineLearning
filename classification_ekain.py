@@ -13,7 +13,9 @@ from sklearn.ensemble import (
 from sklearn.metrics import (
     accuracy_score,
     average_precision_score,
+    confusion_matrix,
     f1_score,
+    fbeta_score,
     matthews_corrcoef,
     precision_recall_curve,
     precision_score,
@@ -57,8 +59,8 @@ class FeatureEngineerBRFSS(BaseEstimator, TransformerMixin):
         return df
 
 
-# Carga usando df_prep.py intacto (prueba False en load_data si quieres mantener frecuencias reales)
-X, y = df_prep.get_XyClasification(df_prep.load_data(False))
+# Carga usando df_prep.py intacto. True = sin duplicados, igual que tabla_classification.py
+X, y = df_prep.get_XyClasification(df_prep.load_data(True))
 X_tr, X_val, X_te, y_tr, y_val, y_te = df_prep.split(X, y)
 X_dev = pd.concat([X_tr, X_val])
 y_dev = pd.concat([y_tr, y_val])
@@ -141,22 +143,28 @@ def encontrar_mejor_umbral(modelo, X, y, cv):
         scores_oof = scores_oof[:, 1]
 
     prec, rec, umbrales = precision_recall_curve(y, scores_oof)
-    f1_scores = 2 * (prec * rec) / (prec + rec + 1e-12)
-    return float(umbrales[np.argmax(f1_scores)])
+    # Umbral que maximiza F2 (el recall pesa mas que la precision)
+    f2_scores = 5 * (prec * rec) / (4 * prec + rec + 1e-12)
+    return float(umbrales[np.argmax(f2_scores[:-1])])
 
 
 def evaluar_con_umbral(modelo, X, y, umbral):
     score = obtener_scores(modelo, X)
     pred = (score >= umbral).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y, pred).ravel()
     return dict(
         Umbral=umbral,
         Accuracy=accuracy_score(y, pred),
         Precision=precision_score(y, pred, zero_division=0),
         Recall=recall_score(y, pred, zero_division=0),
+        Specificity=tn / (tn + fp),
         F1=f1_score(y, pred, zero_division=0),
+        F2=fbeta_score(y, pred, beta=2),
         ROC_AUC=roc_auc_score(y, score),
         AP=average_precision_score(y, score),
         MCC=matthews_corrcoef(y, pred),
+        FN=fn,
+        FP=fp,
     )
 
 
