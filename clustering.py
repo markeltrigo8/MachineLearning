@@ -3,15 +3,14 @@ import os
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy.stats import chi2_contingency
 from sklearn.cluster import DBSCAN, AgglomerativeClustering, Birch, KMeans
 from sklearn.compose import ColumnTransformer
 from sklearn.metrics import (
     adjusted_rand_score,
     calinski_harabasz_score,
     davies_bouldin_score,
-    normalized_mutual_info_score,
     silhouette_score,
+    v_measure_score,
 )
 from sklearn.mixture import GaussianMixture
 from sklearn.neighbors import NearestNeighbors
@@ -82,7 +81,7 @@ FEATURE_SETS = {
     "clinical + lifestyle": CLINICAL_COLS + LIFESTYLE_COLS,
 }
 
-FEATURE_SET = "clinical"
+FEATURE_SET = "clinical + lifestyle"
 
 CAT_PROFILE = ["diabetes_stage", "gender", "smoking_status", "income_level"]
 
@@ -125,6 +124,26 @@ def build_preprocessor(X):
 
 
 # ----------------------------------------------------------------------------
+# TENDENCIA DE CLUSTERING (Hopkins)
+# ----------------------------------------------------------------------------
+
+def hopkins_statistic(X, m=None, seed = RS):
+    """Hopkins statistic: H = sum(u) / (sum(u) + sum(w)).
+    u: distance from random uniform points (in the data bounding box) to the nearest
+       real point.
+    w: distance from randomly chosen real points to their nearest OTHER real point.
+    H ~ 0.5: data look uniformly distributed; H close to 1: data look clustered."""
+    rng = np.random.default_rng(seed)
+    n, d = X.shape
+    m = m or max(1, int(0.1 * n))
+    nn = NearestNeighbors(n_neighbors=2).fit(X)
+    real = X[rng.choice(n, size=m, replace=False)]
+    w = nn.kneighbors(real, n_neighbors = 2)[0][:, 1]  # distance to nearest OTHER real point
+    synthetic = rng.uniform(X.min(axis=0), X.max(axis=0), size=(m, d))
+    u = nn.kneighbors(synthetic, n_neighbors = 1)[0][:, 0]  # distance to nearest real point
+    return float(u.sum() / (u.sum() + w.sum()))
+
+# ----------------------------------------------------------------------------
 # METRICAS
 # ----------------------------------------------------------------------------
 
@@ -141,15 +160,9 @@ def evaluate(X, labels, y):
         res["Silhouette"] = res["Calinski-Harabasz"] = res["Davies-Bouldin"] = np.nan
 
     res["ARI"] = adjusted_rand_score(y, labels)
-    res["NMI"] = normalized_mutual_info_score(y, labels)
+    res["V_measure"] = round(v_measure_score(y, labels), 3)
     return res
 
-
-def cramers_v(labels, y):
-    """Effect size of the association between cluster and diagnosis (0 to 1)."""
-    tabla = pd.crosstab(labels, y)
-    chi2 = chi2_contingency(tabla, correction=False)[0]
-    return float(np.sqrt(chi2 / (tabla.values.sum() * (min(tabla.shape) - 1))))
 
 
 def sweep_k(X, y, ks = K_RANGE):
@@ -189,6 +202,19 @@ def dbscan_grid(X, y, min_samples_list=(10, 30), quantiles=(0.5, 0.75, 0.9, 0.95
             }
             rows.append(row)
     return pd.DataFrame(rows)
+
+
+def stability_check(X, labels_full, k=K_FINAL, n_rep=5, frac=0.5):
+    """ARI between the full-data clustering and clusterings fitted on random subsets."""
+    aris = []
+    for r in range(n_rep):
+        rng = np.random.default_rng(r)
+        sub = rng.choice(len(X), size=int(len(X) * frac), replace=False)
+        km_sub = KMeans(n_clusters=k, init="k-means++", n_init=10, random_state=r).fit(X[sub])
+        aris.append(adjusted_rand_score(labels_full, km_sub.predict(X)))
+    print(f"Stability ARI (fit on {frac:.0%}, predict all): "
+          f"mean={np.mean(aris):.3f}, min={np.min(aris):.3f}")
+    return aris
 
 
 # ----------------------------------------------------------------------------
@@ -303,7 +329,7 @@ def run_config(df, y, cols, k, seed=RS):
         "Davies-Bouldin": m["Davies-Bouldin"],
         "ARI": m["ARI"],
         "NMI": m["NMI"],
-        "Cramers_V": round(cramers_v(labels, y), 3),
+        "V_measure": m["V_measure"],
         "prev_min_%": round(prev.min(), 1),
         "prev_max_%": round(prev.max(), 1),
         "prev_range_pp": round(prev.max() - prev.min(), 1),
@@ -330,17 +356,6 @@ def compare_configs(df, y, ks=(3, 4, 5)):
     return pd.DataFrame(rows)
 
 
-def stability_check(X, labels_full, k=K_FINAL, n_rep=5, frac=0.5):
-    """ARI between the full-data clustering and clusterings fitted on random subsets."""
-    aris = []
-    for r in range(n_rep):
-        rng = np.random.default_rng(r)
-        sub = rng.choice(len(X), size=int(len(X) * frac), replace=False)
-        km_sub = KMeans(n_clusters=k, init="k-means++", n_init=10, random_state=r).fit(X[sub])
-        aris.append(adjusted_rand_score(labels_full, km_sub.predict(X)))
-    print(f"Stability ARI (fit on {frac:.0%}, predict all): "
-          f"mean={np.mean(aris):.3f}, min={np.min(aris):.3f}")
-    return aris
 # ----------------------------------------------------------------------------
 # MAIN
 # ----------------------------------------------------------------------------
@@ -364,12 +379,15 @@ def main():
     idx = rng.choice(len(df), size=min(N_SAMPLE, len(df)), replace=False)
     X_s, y_s = X[idx], y[idx]
 
-    # 3. Sweep of algorithms and k
+    # 3. Cluster tendency
+    print(f"Hopkins statistic (sample of {len(X_s)} rows): {hopkins_statistic(X_s):.3f}")
+
+    # 4. Sweep of algorithms and k
     print("\nSweep of k...")
     sweep = sweep_k(X_s, y_s)
     sweep.to_csv(f"{OUT_DIR}/sweep_k.csv", index=False)
     sweep[sweep["k"] == K_FINAL][
-        ["Model", "Silhouette", "Calinski-Harabasz", "Davies-Bouldin", "ARI", "NMI"]
+        ["Model", "Silhouette", "Calinski-Harabasz", "Davies-Bouldin", "ARI", "V_measure"]
     ].to_csv(f"{OUT_DIR}/table_models_k{K_FINAL}.csv", index=False)
     print(sweep.round(3).to_string(index=False))
     plot_sweep(sweep)
@@ -380,28 +398,26 @@ def main():
     db.to_csv(f"{OUT_DIR}/dbscan_grid.csv", index=False)
     print(db.round(3).to_string(index=False))
 
-    # 4. Final model (change K_FINAL / the model according to the sweep)
+    # 5. Final model (change K_FINAL / the model according to the sweep)
     km = KMeans(n_clusters=K_FINAL, init="k-means++", n_init=10, random_state=RS).fit(X)
     labels = km.labels_
     print(f"\nFinal Model: K-means with k={K_FINAL}")
     print(pd.Series(evaluate(X_s, labels[idx], y_s)).round(3))
-    print(f"Cramer's V (cluster vs diagnosis): {cramers_v(labels, y):.3f}")
-
     stability_check(X, labels)
 
-    # 5. Profiling
+    # 6. Profiling
     profile, num_all = profile_clusters(df, labels)
     profile.to_csv(f"{OUT_DIR}/profile_clusters.csv")
     print("\nCluster profile:")
     print(profile.round(2).T)
     print_categorical(df, labels)
 
-    # 6. Figures
+    # 7. Figures
     heat_cols = num_all + BIN_COLS
     plot_prevalence(profile, y.mean() * 100)
     plot_heatmap(df, labels, heat_cols)
 
-    # 7. Comparison of feature sets / markers
+    # 8. Comparison of feature sets / markers
     if RUN_COMPARISON:
         print("\nComparing configurations...")
         comparison = compare_configs(df, y)
