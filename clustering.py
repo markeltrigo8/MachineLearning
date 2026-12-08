@@ -9,6 +9,7 @@ from sklearn.metrics import (
     adjusted_rand_score,
     calinski_harabasz_score,
     davies_bouldin_score,
+    mutual_info_score,
     silhouette_score,
     v_measure_score,
 )
@@ -160,6 +161,7 @@ def evaluate(X, labels, y):
         res["Silhouette"] = res["Calinski-Harabasz"] = res["Davies-Bouldin"] = np.nan
 
     res["ARI"] = adjusted_rand_score(y, labels)
+    res["MI"] = round(mutual_info_score(y, labels), 3)
     res["V_measure"] = round(v_measure_score(y, labels), 3)
     return res
 
@@ -328,7 +330,7 @@ def run_config(df, y, cols, k, seed=RS):
         "Silhouette": m["Silhouette"],
         "Davies-Bouldin": m["Davies-Bouldin"],
         "ARI": m["ARI"],
-        "NMI": m["NMI"],
+        "MI": m["MI"],
         "V_measure": m["V_measure"],
         "prev_min_%": round(prev.min(), 1),
         "prev_max_%": round(prev.max(), 1),
@@ -387,7 +389,7 @@ def main():
     sweep = sweep_k(X_s, y_s)
     sweep.to_csv(f"{OUT_DIR}/sweep_k.csv", index=False)
     sweep[sweep["k"] == K_FINAL][
-        ["Model", "Silhouette", "Calinski-Harabasz", "Davies-Bouldin", "ARI", "V_measure"]
+        ["Model", "Silhouette", "Calinski-Harabasz", "Davies-Bouldin", "ARI","MI", "V_measure"]
     ].to_csv(f"{OUT_DIR}/table_models_k{K_FINAL}.csv", index=False)
     print(sweep.round(3).to_string(index=False))
     plot_sweep(sweep)
