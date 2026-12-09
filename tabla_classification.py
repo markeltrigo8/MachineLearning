@@ -9,11 +9,16 @@ from sklearn.preprocessing import StandardScaler, KBinsDiscretizer
 from sklearn.naive_bayes import CategoricalNB
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier
+import os
+import matplotlib.pyplot as plt
+from sklearn.tree import plot_tree
 from sklearn.svm import LinearSVC
 from sklearn.metrics import (recall_score, precision_score, f1_score, fbeta_score,
-                             matthews_corrcoef, confusion_matrix, make_scorer)
+                             matthews_corrcoef, make_scorer,
+                             average_precision_score, roc_auc_score)
 
 RS = 42
+OUTPUT_DIR = "./figures/classification"
 
 def getXy():
     # Sacar todos los Xs e Ys
@@ -79,10 +84,10 @@ def crearModelos():
 
     # Diccionario con el modelo, sus hiperparametros y el numero de combinaciones a probar
     modelos = {
-        "Bayes":         [bayes,    bayes_params, 2],
-        "CART":          [cart,     cart_params,  2000],
-        "Random Forest": [rand_for, rf_params,    2],   
-        "SVM":           [svm,      svm_params,   2]
+        "Bayes":         [bayes,    bayes_params, 500],
+        "CART":          [cart,     cart_params,  500],
+        "Random Forest": [rand_for, rf_params,    200],   
+        "SVM":           [svm,      svm_params,   500]
     }
     return modelos
 
@@ -100,39 +105,32 @@ def buscarModelos(modelos, X_train, y_train):
 
     return mejores
 
-def probarModelos(mejores, X_val, y_val):
-    # Listas de métricas
-    sensitivity, specificity, precision = [], [], []
-    f1, f2, mcc = [], [], []
-    fn_l, fp_l = [], []
+def obtener_scores(modelo, X):
+    "Probabilidad de ser diabético; si el modelo no tiene predict_proba (LinearSVC) usa decision_function"
+    if hasattr(modelo, "predict_proba"):
+        return modelo.predict_proba(X)[:, 1], 0.5
+    return modelo.decision_function(X), 0.0   # umbral equivalente a predict() en SVM
 
-    # Pruebas sobre validación con los mejores hiperparametros encontrados
-    for modelo in mejores.values():
-        y_val_pred = modelo.predict(X_val)
+def probarModelos(mejores, X_test, y_test, umbral=None):
+    filas = []
 
-        sensitivity.append(recall_score(y_val, y_val_pred, pos_label=1))
-        specificity.append(recall_score(y_val, y_val_pred, pos_label=0))
-        precision.append(precision_score(y_val, y_val_pred, zero_division=0))
-        f1.append(f1_score(y_val, y_val_pred))
-        f2.append(fbeta_score(y_val, y_val_pred, beta=2))
-        mcc.append(matthews_corrcoef(y_val, y_val_pred))
+    for nombre, modelo in mejores.items():
+        y_score, umbral_defecto = obtener_scores(modelo, X_test)
+        u = umbral_defecto if umbral is None else umbral
+        y_pred = (y_score >= u).astype(int)
 
-        tn, fp, fn, tp = confusion_matrix(y_val, y_val_pred).ravel()
-        fn_l.append(fn); fp_l.append(fp)
+        filas.append({
+            "Modelo":    nombre,
+            "PR-AUC":    average_precision_score(y_test, y_score),
+            "ROC-AUC":   roc_auc_score(y_test, y_score),
+            "Recall":    recall_score(y_test, y_pred),
+            "Precision": precision_score(y_test, y_pred, zero_division=0),
+            "F1":        f1_score(y_test, y_pred),
+            "F2":        fbeta_score(y_test, y_pred, beta=2),
+            "MCC":       matthews_corrcoef(y_test, y_pred),
+        })
 
-    # Data frame de resultados
-    resultados = pd.DataFrame({
-        "Modelo":      list(mejores.keys()),
-        "Sensitivity": np.round(sensitivity, 4),
-        "Specificity": np.round(specificity, 4),
-        "Precision":   np.round(precision, 4),
-        "F1":          np.round(f1, 4),
-        "F2":          np.round(f2, 4),
-        "MCC":         np.round(mcc, 4),
-        "FN":          fn_l,
-        "FP":          fp_l,
-    })
-    return resultados
+    return pd.DataFrame(filas).round(4)
 
 def crear_modelos_optimos(X_train, y_train):
     discretizar = ColumnTransformer(
@@ -150,8 +148,8 @@ def crear_modelos_optimos(X_train, y_train):
 
     cart = DecisionTreeClassifier(
         splitter="best", min_samples_split=10, min_samples_leaf=100,
-        max_features=0.8, max_depth=None, criterion="entropy",
-        class_weight="balanced", ccp_alpha=0.0001, random_state=RS,
+        max_features=0.8, max_depth=12, criterion="entropy",
+        class_weight={0: 1, 1: 8}, ccp_alpha=1e-04, random_state=RS,
     )
 
     rand_for = RandomForestClassifier(
@@ -164,7 +162,7 @@ def crear_modelos_optimos(X_train, y_train):
     svm = make_pipeline(
         StandardScaler(),
         LinearSVC(
-            C=0.004077930064886687, class_weight="balanced", dual=False,
+            C=0.0014507071634180578, class_weight="balanced", dual=False,
             loss="squared_hinge", penalty="l1", random_state=RS,
         ),
     )
@@ -176,17 +174,20 @@ def crear_modelos_optimos(X_train, y_train):
         "SVM": svm.fit(X_train, y_train),
     }
 
+
+    
+
 def main():
     X_train, X_val, X_test, y_train, y_val, y_test = getXy()
-    modelos = crearModelos()
-    mejores = buscarModelos(modelos, X_train, y_train)
-    resultados = probarModelos(mejores, X_val, y_val)
-    print(resultados)
+    #modelos = crearModelos()
+    #mejores = buscarModelos(modelos, X_train, y_train)
+    #resultados = probarModelos(mejores, X_val, y_val)
+    #print(resultados)
 
     # Test final
-    #mejores_modelos = crear_modelos_optimos(X_train, y_train)
-    #resultadosTest = probarModelos(mejores_modelos, X_test, y_test)
-    #print(resultadosTest)
+    mejores_modelos = crear_modelos_optimos(X_train, y_train)
+    resultadosTest = probarModelos(mejores_modelos, X_test, y_test)
+    print(resultadosTest)
 
 if __name__ == "__main__":
     main()
