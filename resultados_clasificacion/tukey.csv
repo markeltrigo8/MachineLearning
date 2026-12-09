@@ -1,0 +1,11 @@
+Modelo_1,Modelo_2,Diferencia_media,p_valor_ajustado,Significativo_p005
+Tree,RF,-0.02,0.0002,True
+Tree,HGB,-0.0251,0.0,True
+Tree,SVM_RBF,-0.0117,0.0328,True
+Tree,Ensemble_HGB_RF,-0.0249,0.0,True
+RF,HGB,-0.0051,0.6387,False
+RF,SVM_RBF,0.0083,0.1995,False
+RF,Ensemble_HGB_RF,-0.0049,0.6745,False
+HGB,SVM_RBF,0.0134,0.0122,True
+HGB,Ensemble_HGB_RF,0.0002,1.0,False
+SVM_RBF,Ensemble_HGB_RF,-0.0132,0.0139,True
