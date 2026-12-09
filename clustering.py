@@ -82,7 +82,7 @@ FEATURE_SETS = {
     "clinical + lifestyle": CLINICAL_COLS + LIFESTYLE_COLS,
 }
 
-FEATURE_SET = "clinical + lifestyle"
+FEATURE_SET = "clinical"
 
 CAT_PROFILE = ["diabetes_stage", "gender", "smoking_status", "income_level"]
 
@@ -148,25 +148,6 @@ def hopkins_statistic(X, m=None, seed = RS):
 # METRICAS
 # ----------------------------------------------------------------------------
 
-def evaluate(X, labels, y):
-    "Internal and External metrics for clustering evaluation, DBSCAN(-1) is not evaluated"
-    mask = labels != -1
-    n_clusters = len(np.unique(labels[mask]))
-    res = {"n_clusters": n_clusters, "noise_%": round((~mask).mean() * 100, 2)}
-    if n_clusters > 1:
-        res["Silhouette"] = round(silhouette_score(X[mask], labels[mask]), 3)
-        res["Calinski-Harabasz"] = round(calinski_harabasz_score(X[mask], labels[mask]), 1)
-        res["Davies-Bouldin"] = round(davies_bouldin_score(X[mask], labels[mask]), 3)
-    else:
-        res["Silhouette"] = res["Calinski-Harabasz"] = res["Davies-Bouldin"] = np.nan
-
-    res["ARI"] = adjusted_rand_score(y, labels)
-    res["MI"] = round(mutual_info_score(y, labels), 3)
-    res["V_measure"] = round(v_measure_score(y, labels), 3)
-    return res
-
-
-
 def sweep_k(X, y, ks = K_RANGE):
     "Try KMeans, GMM, Birch and AgglomerativeClustering for different K and return the metrics"
     rows = []
@@ -217,6 +198,24 @@ def stability_check(X, labels_full, k=K_FINAL, n_rep=5, frac=0.5):
     print(f"Stability ARI (fit on {frac:.0%}, predict all): "
           f"mean={np.mean(aris):.3f}, min={np.min(aris):.3f}")
     return aris
+
+
+def evaluate(X, labels, y):
+    "Internal and External metrics for clustering evaluation, DBSCAN(-1) is not evaluated"
+    mask = labels != -1
+    n_clusters = len(np.unique(labels[mask]))
+    res = {"n_clusters": n_clusters, "noise_%": round((~mask).mean() * 100, 2)}
+    if n_clusters > 1:
+        res["Silhouette"] = round(silhouette_score(X[mask], labels[mask]), 3)
+        res["Calinski-Harabasz"] = round(calinski_harabasz_score(X[mask], labels[mask]), 1)
+        res["Davies-Bouldin"] = round(davies_bouldin_score(X[mask], labels[mask]), 3)
+    else:
+        res["Silhouette"] = res["Calinski-Harabasz"] = res["Davies-Bouldin"] = np.nan
+
+    res["ARI"] = adjusted_rand_score(y, labels)
+    res["MI"] = round(mutual_info_score(y, labels), 3)
+    res["V_measure"] = round(v_measure_score(y, labels), 3)
+    return res
 
 
 # ----------------------------------------------------------------------------
@@ -344,11 +343,11 @@ def compare_configs(df, y, ks=(3, 4, 5)):
         "all": FEATURE_SETS["all"],
         "clinical": FEATURE_SETS["clinical"],
         "lifestyle": FEATURE_SETS["lifestyle"],
-        "clinical + lifestyle": FEATURE_SETS["clinical + lifestyle"],
+        "clinical + lifestyle": FEATURE_SETS["clinical"]+ FEATURE_SETS["lifestyle"],
         "all + markers": FEATURE_SETS["all"] + MARKERS,
         "clinical + markers": FEATURE_SETS["clinical"] + MARKERS,
         "lifestyle + markers": FEATURE_SETS["lifestyle"] + MARKERS,
-        "clinical + lifestyle + markers": FEATURE_SETS["clinical + lifestyle"] + MARKERS,
+        "clinical + lifestyle + markers": FEATURE_SETS["clinical"] + FEATURE_SETS["lifestyle"] + MARKERS,
     }
     rows = []
     for name, cols in configs.items():
