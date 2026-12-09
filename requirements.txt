@@ -18,3 +18,4 @@ scipy==1.18.1
 threadpoolctl==3.8.0
 tzdata==2026.6
 ucimlrepo==0.0.7
+seaborn==0.13.2

@@ -9,8 +9,9 @@ from sklearn.metrics import (
     adjusted_rand_score,
     calinski_harabasz_score,
     davies_bouldin_score,
-    normalized_mutual_info_score,
+    mutual_info_score,
     silhouette_score,
+    v_measure_score,
 )
 from sklearn.mixture import GaussianMixture
 from sklearn.neighbors import NearestNeighbors
@@ -27,13 +28,69 @@ MARKERS = ["glucose_fasting", "glucose_postprandial", "hba1c", "insulin_level"]
 USE_MARKERS = False
 
 BIN_COLS = ["family_history_diabetes", "hypertension_history", "cardiovascular_history"]
-CAT_COLS = ["gender", "ethnicity","education_level","income_level","employment_status","smoking_status"]
+CAT_COLS = [
+    "gender",
+    "ethnicity",
+    "education_level",
+    "income_level",
+    "employment_status",
+    "smoking_status",
+]
+NUM_COLS = [
+    "age",
+    "alcohol_consumption_per_week",
+    "physical_activity_minutes_per_week",
+    "diet_score",
+    "sleep_hours_per_day",
+    "screen_time_hours_per_day",
+    "bmi",
+    "waist_to_hip_ratio",
+    "systolic_bp",
+    "diastolic_bp",
+    "heart_rate",
+    "cholesterol_total",
+    "hdl_cholesterol",
+    "ldl_cholesterol",
+    "triglycerides",
+]
+
+CLINICAL_COLS = [
+    "age",
+    "bmi",
+    "waist_to_hip_ratio",
+    "systolic_bp",
+    "diastolic_bp",
+    "heart_rate",
+    "cholesterol_total",
+    "hdl_cholesterol",
+    "ldl_cholesterol",
+    "triglycerides",
+]
+
+LIFESTYLE_COLS = [
+    "alcohol_consumption_per_week",
+    "physical_activity_minutes_per_week",
+    "diet_score",
+    "sleep_hours_per_day",
+    "screen_time_hours_per_day",
+]
+
+FEATURE_SETS = {
+    "all": NUM_COLS + BIN_COLS + CAT_COLS,
+    "clinical": CLINICAL_COLS,
+    "lifestyle": LIFESTYLE_COLS,
+    "clinical + lifestyle": CLINICAL_COLS + LIFESTYLE_COLS,
+}
+
+FEATURE_SET = "clinical + lifestyle"
+
 CAT_PROFILE = ["diabetes_stage", "gender", "smoking_status", "income_level"]
 
 N_SAMPLE = 8000
 K_RANGE = range(2,11)
 K_FINAL = 4
 BIRCH_THRESHOLD = 2.0
+RUN_COMPARISON = False
 
 # ----------------------------------------------------------------------------
 # DATOS
@@ -47,20 +104,45 @@ def load_data(drop_duplicates = True):
 
 def get_features(df):
     "Return only the features that enter in the cluster"
-    drop = LEAK_ALWAYS + ([] if USE_MARKERS else MARKERS)
-    return df.drop(columns=[c for c in drop if c in df.columns])
+    cols = FEATURE_SETS[FEATURE_SET] + (MARKERS if USE_MARKERS else [])
+    assert not set(cols) & set(LEAK_ALWAYS), "Some features are leakage variables"
+    return df[cols]
 
 
 def build_preprocessor(X):
+    """Scale numeric columns, one-hot encode categorical ones, keep binary ones."""
     num_cols = [c for c in X.columns if c not in CAT_COLS + BIN_COLS]
-    pre = ColumnTransformer([
-            ("num", StandardScaler(), num_cols),
-            ("bin", "passthrough", BIN_COLS),
-            ("cat", OneHotEncoder(sparse_output=False, handle_unknown="ignore"), CAT_COLS),
-        ],
-        sparse_threshold=0,
-    )
-    return pre, num_cols
+    bin_cols = [c for c in BIN_COLS if c in X.columns]
+    cat_cols = [c for c in CAT_COLS if c in X.columns]
+    transformers: list[tuple] = [("num", StandardScaler(), num_cols)]
+    if bin_cols:
+        transformers.append(("bin", "passthrough", bin_cols))
+    if cat_cols:
+        transformers.append(
+            ("cat", OneHotEncoder(sparse_output=False, handle_unknown="ignore"), cat_cols)
+        )
+    return ColumnTransformer(transformers, sparse_threshold=0), num_cols
+
+
+# ----------------------------------------------------------------------------
+# TENDENCIA DE CLUSTERING (Hopkins)
+# ----------------------------------------------------------------------------
+
+def hopkins_statistic(X, m=None, seed = RS):
+    """Hopkins statistic: H = sum(u) / (sum(u) + sum(w)).
+    u: distance from random uniform points (in the data bounding box) to the nearest
+       real point.
+    w: distance from randomly chosen real points to their nearest OTHER real point.
+    H ~ 0.5: data look uniformly distributed; H close to 1: data look clustered."""
+    rng = np.random.default_rng(seed)
+    n, d = X.shape
+    m = m or max(1, int(0.1 * n))
+    nn = NearestNeighbors(n_neighbors=2).fit(X)
+    real = X[rng.choice(n, size=m, replace=False)]
+    w = nn.kneighbors(real, n_neighbors = 2)[0][:, 1]  # distance to nearest OTHER real point
+    synthetic = rng.uniform(X.min(axis=0), X.max(axis=0), size=(m, d))
+    u = nn.kneighbors(synthetic, n_neighbors = 1)[0][:, 0]  # distance to nearest real point
+    return float(u.sum() / (u.sum() + w.sum()))
 
 # ----------------------------------------------------------------------------
 # METRICAS
@@ -79,8 +161,10 @@ def evaluate(X, labels, y):
         res["Silhouette"] = res["Calinski-Harabasz"] = res["Davies-Bouldin"] = np.nan
 
     res["ARI"] = adjusted_rand_score(y, labels)
-    res["NMI"] = normalized_mutual_info_score(y, labels)
+    res["MI"] = round(mutual_info_score(y, labels), 3)
+    res["V_measure"] = round(v_measure_score(y, labels), 3)
     return res
+
 
 
 def sweep_k(X, y, ks = K_RANGE):
@@ -103,15 +187,36 @@ def sweep_k(X, y, ks = K_RANGE):
     return pd.DataFrame(rows)
 
 
-def dbscan_grid(X, y, eps_list= (2.0,3.0,4.0,5.0), min_samples_list = (10, 30)):
-    "Try DBSCAN for different eps and min_samples and return the metrics"
+def dbscan_grid(X, y, min_samples_list=(10, 30), quantiles=(0.5, 0.75, 0.9, 0.95, 0.99)):
+    """Try DBSCAN with eps taken from percentiles of the k-distance curve, so the
+    grid adapts to the number of dimensions, and return the metrics."""
     rows = []
-    for eps in eps_list:
-        for min_samples in min_samples_list:
+    for min_samples in min_samples_list:
+        dist, _ = NearestNeighbors(n_neighbors=min_samples).fit(X).kneighbors(X)
+        for q, eps in zip(quantiles, np.quantile(dist[:, -1], quantiles)):
             labels = DBSCAN(eps=eps, min_samples=min_samples).fit_predict(X)
-            row = {"Model": "DBSCAN", "eps": eps, "min_samples": min_samples, **evaluate(X,labels,y)}
+            row = {
+                "Model": "DBSCAN",
+                "eps": round(float(eps), 2),
+                "min_samples": min_samples,
+                "eps_percentile": q,
+                **evaluate(X, labels, y),
+            }
             rows.append(row)
     return pd.DataFrame(rows)
+
+
+def stability_check(X, labels_full, k=K_FINAL, n_rep=5, frac=0.5):
+    """ARI between the full-data clustering and clusterings fitted on random subsets."""
+    aris = []
+    for r in range(n_rep):
+        rng = np.random.default_rng(r)
+        sub = rng.choice(len(X), size=int(len(X) * frac), replace=False)
+        km_sub = KMeans(n_clusters=k, init="k-means++", n_init=10, random_state=r).fit(X[sub])
+        aris.append(adjusted_rand_score(labels_full, km_sub.predict(X)))
+    print(f"Stability ARI (fit on {frac:.0%}, predict all): "
+          f"mean={np.mean(aris):.3f}, min={np.min(aris):.3f}")
+    return aris
 
 
 # ----------------------------------------------------------------------------
@@ -119,7 +224,7 @@ def dbscan_grid(X, y, eps_list= (2.0,3.0,4.0,5.0), min_samples_list = (10, 30)):
 # ----------------------------------------------------------------------------
 
 def plot_sweep(sweep):
-    fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+    _, axes = plt.subplots(1, 3, figsize=(15, 4))
     for name, g in sweep.groupby("Model"):
         axes[0].plot(g["k"], g["Silhouette"],marker = "o", label=name)
         axes[1].plot(g["k"], g["Davies-Bouldin"],marker = "o", label=name)
@@ -147,7 +252,7 @@ def plot_kdistance(X, min_samples = 10):
 
 def plot_prevalence(profile, global_prev):
     "Plot the prevalence of diabetes in different profiles"
-    fig, ax = plt.subplots(figsize=(7,4))
+    _, ax = plt.subplots(figsize=(7,4))
     ax.bar(profile.index.astype(str), profile["diabetes_%"], color= "tab:blue")
     ax.axhline(global_prev, color="red", ls="--", label=f"Global prevalence({global_prev:.2f}%)")
     ax.set(title="Diabetes prevalence by profile", xlabel="Cluster", ylabel="Diagnosed (%)")
@@ -190,72 +295,137 @@ def profile_clusters(df, labels):
     profile["pct_total"] = profile["n"] / len(d)*100
     profile["diabetes_%"] = g[TARGET].mean() * 100
     profile = profile.join(g[num_cols].mean())
-    profile = profile.join(g[BIN_COLS].mean()*100, rsuffix="_%")
+    profile = profile.join((g[BIN_COLS].mean() * 100).add_suffix("_%"))
     return profile, num_cols
 
 
 def print_categorical(df, labels):
     "Print the distribution of categorical variables by cluster"
+    labels_s = pd.Series(labels, index=df.index, name="cluster")
     for c in CAT_PROFILE:
        if c in df.columns:
-           tab = pd.crosstab(labels, df[c], normalize="index") * 100
+           tab = pd.crosstab(labels_s, df[c], normalize="index") * 100
            print(f"\n% of {c} distribution by cluster")
            print(tab.round(1))
 
+# ----------------------------------------------------------------------------
+# COMPARACION DE CONFIGURACIONES
+# ----------------------------------------------------------------------------
+
+def run_config(df, y, cols, k, seed=RS):
+    """Fit K-means on a given set of columns and return metrics + prevalence range."""
+    X_raw = df[cols]
+    pre, _ = build_preprocessor(X_raw)
+    X = np.asarray(pre.fit_transform(X_raw))
+    labels = KMeans(n_clusters=k, init="k-means++", n_init=10, random_state=seed).fit_predict(X)
+
+    rng = np.random.default_rng(seed)
+    idx = rng.choice(len(df), size=min(N_SAMPLE, len(df)), replace=False)
+    m = evaluate(X[idx], labels[idx], y[idx])
+
+    prev = pd.Series(y).groupby(labels).mean() * 100
+    return {
+        "k": k,
+        "n_vars": len(cols),
+        "Silhouette": m["Silhouette"],
+        "Davies-Bouldin": m["Davies-Bouldin"],
+        "ARI": m["ARI"],
+        "MI": m["MI"],
+        "V_measure": m["V_measure"],
+        "prev_min_%": round(prev.min(), 1),
+        "prev_max_%": round(prev.max(), 1),
+        "prev_range_pp": round(prev.max() - prev.min(), 1),
+        "min_cluster_%": round(np.bincount(labels).min() / len(df) * 100, 1),
+    }
+
+
+def compare_configs(df, y, ks=(3, 4, 5)):
+    configs = {
+        "all": FEATURE_SETS["all"],
+        "clinical": FEATURE_SETS["clinical"],
+        "lifestyle": FEATURE_SETS["lifestyle"],
+        "clinical + lifestyle": FEATURE_SETS["clinical + lifestyle"],
+        "all + markers": FEATURE_SETS["all"] + MARKERS,
+        "clinical + markers": FEATURE_SETS["clinical"] + MARKERS,
+        "lifestyle + markers": FEATURE_SETS["lifestyle"] + MARKERS,
+        "clinical + lifestyle + markers": FEATURE_SETS["clinical + lifestyle"] + MARKERS,
+    }
+    rows = []
+    for name, cols in configs.items():
+        for k in ks:
+            rows.append({"config": name, **run_config(df, y, cols, k)})
+            print(f" {name}, k={k} done")
+    return pd.DataFrame(rows)
 
 
 # ----------------------------------------------------------------------------
 # MAIN
 # ----------------------------------------------------------------------------
-
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
-    pd.set_option("display.width",200)
+    pd.set_option("display.width", 200)
     pd.set_option("display.max_columns", 50)
 
-    #1.Data
+    # 1. Data
     df = load_data(True)
     y = df[TARGET].astype(int).to_numpy()
     X_raw = get_features(df)
-    pre, num_cols = build_preprocessor(X_raw)
+    pre, _ = build_preprocessor(X_raw)
     X = np.asarray(pre.fit_transform(X_raw))
-    print(f"Rows: {len(df)} | entry variables: {X_raw.shape[1]} -> {X.shape[1]} after one-hot")
+    print(f"Rows: {len(df)} | feature set: {FEATURE_SET} | markers: {USE_MARKERS}")
+    print(f"Input variables: {X_raw.shape[1]} -> {X.shape[1]} after one-hot")
     print(f"Global diabetes prevalence: {y.mean() * 100:.2f} %")
 
-     # 2. Muestra para los barridos
+    # 2. Sample for the sweeps
     rng = np.random.default_rng(RS)
     idx = rng.choice(len(df), size=min(N_SAMPLE, len(df)), replace=False)
     X_s, y_s = X[idx], y[idx]
 
-    # 3. Barrido de algoritmos y k
-    print("\nBarrido de k...")
+    # 3. Cluster tendency
+    print(f"Hopkins statistic (sample of {len(X_s)} rows): {hopkins_statistic(X_s):.3f}")
+
+    # 4. Sweep of algorithms and k
+    print("\nSweep of k...")
     sweep = sweep_k(X_s, y_s)
     sweep.to_csv(f"{OUT_DIR}/sweep_k.csv", index=False)
+    sweep[sweep["k"] == K_FINAL][
+        ["Model", "Silhouette", "Calinski-Harabasz", "Davies-Bouldin", "ARI","MI", "V_measure"]
+    ].to_csv(f"{OUT_DIR}/table_models_k{K_FINAL}.csv", index=False)
     print(sweep.round(3).to_string(index=False))
     plot_sweep(sweep)
 
     print("\nDBSCAN...")
     plot_kdistance(X_s)
     db = dbscan_grid(X_s, y_s)
+    db.to_csv(f"{OUT_DIR}/dbscan_grid.csv", index=False)
     print(db.round(3).to_string(index=False))
 
-    # 4. Modelo final (cambia K_FINAL / el modelo segun el barrido)
+    # 5. Final model (change K_FINAL / the model according to the sweep)
     km = KMeans(n_clusters=K_FINAL, init="k-means++", n_init=10, random_state=RS).fit(X)
     labels = km.labels_
-    print(f"\nFinal Model: K-means con k={K_FINAL}")
+    print(f"\nFinal Model: K-means with k={K_FINAL}")
     print(pd.Series(evaluate(X_s, labels[idx], y_s)).round(3))
+    stability_check(X, labels)
 
-    # 5. Perfilado
+    # 6. Profiling
     profile, num_all = profile_clusters(df, labels)
     profile.to_csv(f"{OUT_DIR}/profile_clusters.csv")
     print("\nCluster profile:")
     print(profile.round(2).T)
     print_categorical(df, labels)
 
-    # 6. Figuras
+    # 7. Figures
     heat_cols = num_all + BIN_COLS
     plot_prevalence(profile, y.mean() * 100)
     plot_heatmap(df, labels, heat_cols)
+
+    # 8. Comparison of feature sets / markers
+    if RUN_COMPARISON:
+        print("\nComparing configurations...")
+        comparison = compare_configs(df, y)
+        comparison.to_csv(f"{OUT_DIR}/comparison_configs.csv", index=False)
+        print(comparison.to_string(index=False))
+
     print(f"\nTables and figures saved to {OUT_DIR}/")
 
 
