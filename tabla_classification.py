@@ -50,7 +50,7 @@ def crearModelos():
         "min_samples_split": [2, 10, 25, 50, 100],
         "max_features":      [None, "sqrt", "log2", 0.5, 0.8],
         "ccp_alpha":         [0, 1e-5, 1e-4, 1e-3, 1e-2],
-        "class_weight":      ["balanced", None, {0: 1, 1: 3}, {0: 1, 1: 5}]
+        "class_weight":      ["balanced", None, {0:1, 1:8}, {1:10}, {1:15}]
     }
 
     # Random Forest
@@ -79,10 +79,10 @@ def crearModelos():
 
     # Diccionario con el modelo, sus hiperparametros y el numero de combinaciones a probar
     modelos = {
-        "Bayes":         [bayes,    bayes_params, 200],
-        "CART":          [cart,     cart_params,  200],
-        "Random Forest": [rand_for, rf_params,    200],   
-        "SVM":           [svm,      svm_params,   200]
+        "Bayes":         [bayes,    bayes_params, 2],
+        "CART":          [cart,     cart_params,  2000],
+        "Random Forest": [rand_for, rf_params,    2],   
+        "SVM":           [svm,      svm_params,   2]
     }
     return modelos
 
@@ -178,15 +178,15 @@ def crear_modelos_optimos(X_train, y_train):
 
 def main():
     X_train, X_val, X_test, y_train, y_val, y_test = getXy()
-    #modelos = crearModelos()
-    #mejores = buscarModelos(modelos, X_train, y_train)
-    #resultados = probarModelos(mejores, X_val, y_val)
-    #print(resultados)
+    modelos = crearModelos()
+    mejores = buscarModelos(modelos, X_train, y_train)
+    resultados = probarModelos(mejores, X_val, y_val)
+    print(resultados)
 
     # Test final
-    mejores_modelos = crear_modelos_optimos(X_train, y_train)
-    resultadosTest = probarModelos(mejores_modelos, X_test, y_test)
-    print(resultadosTest)
+    #mejores_modelos = crear_modelos_optimos(X_train, y_train)
+    #resultadosTest = probarModelos(mejores_modelos, X_test, y_test)
+    #print(resultadosTest)
 
 if __name__ == "__main__":
     main()
