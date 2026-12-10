@@ -148,63 +148,73 @@ def probarModelos(mejores, X_test, y_test, umbrales=None):
 def crear_modelos_optimos(X_train, y_train):
     discretizar = ColumnTransformer(
         transformers=[
-            ("bmi",  KBinsDiscretizer(n_bins=7, encode="ordinal", strategy="quantile"), ["BMI"]),
-            ("ment", KBinsDiscretizer(n_bins=3, encode="ordinal", strategy="uniform"),  ["MentHlth"]),
-            ("phys", KBinsDiscretizer(n_bins=3, encode="ordinal", strategy="uniform"),  ["PhysHlth"]),
+            ("bmi",  KBinsDiscretizer(n_bins=10, encode="ordinal", strategy="quantile"), ["BMI"]),
+            ("ment", KBinsDiscretizer(n_bins=10, encode="ordinal", strategy="uniform"),  ["MentHlth"]),
+            ("phys", KBinsDiscretizer(n_bins=3,  encode="ordinal", strategy="uniform"),  ["PhysHlth"]),
         ],
         remainder="passthrough",
     )
     bayes = Pipeline([
         ("discretizar", discretizar),
-        ("nb", CategoricalNB(alpha=0.07108253772669106, fit_prior=False)),
+        ("nb", CategoricalNB(alpha=0.025093161149274474, fit_prior=True, min_categories=20)),
     ])
 
     cart = DecisionTreeClassifier(
-        splitter="best", min_samples_split=10, min_samples_leaf=100,
-        max_features=0.8, max_depth=12, criterion="entropy",
-        class_weight={0: 1, 1: 8}, ccp_alpha=1e-04, random_state=RS,
+        splitter="best", min_samples_split=50, min_samples_leaf=250,
+        max_features=None, max_depth=12, criterion="gini",
+        class_weight=None, ccp_alpha=0, random_state=RS,
     )
 
     rand_for = RandomForestClassifier(
-        n_estimators=300, min_samples_split=10, min_samples_leaf=50,
-        max_samples=None, max_features=0.3, max_depth=None,
-        criterion="gini", class_weight="balanced",
+        n_estimators=300, min_samples_split=25, min_samples_leaf=25,
+        max_samples=None, max_features="log2", max_depth=15,
+        criterion="gini", class_weight="balanced_subsample",
         n_jobs=-1, random_state=RS,
     )
 
     svm = make_pipeline(
         StandardScaler(),
         LinearSVC(
-            C=0.0014507071634180578, class_weight="balanced", dual=False,
-            loss="squared_hinge", penalty="l1", random_state=RS,
+            C=0.5002808678323302, class_weight={0: 1, 1: 3}, dual=False,
+            loss="squared_hinge", penalty="l1", max_iter=5000, random_state=RS,
         ),
     )
 
-    return {
+    modelos = {
         "Bayes": bayes.fit(X_train, y_train),
         "CART": cart.fit(X_train, y_train),
         "Random Forest": rand_for.fit(X_train, y_train),
         "SVM": svm.fit(X_train, y_train),
     }
 
+    umbrales = {
+        "Bayes": 0.05553843644512185,
+        "CART": 0.10991957104557641,
+        "Random Forest": 0.4038731419656211,
+        "SVM": -0.3721472575623685,
+    }
+
+    return modelos, umbrales
+
 
     
 
 def main():
     X_train, X_val, X_test, y_train, y_val, y_test = getXy()
-    modelos = crearModelos()
-    mejores_modelos = buscarModelos(modelos, X_train, y_train)
+    #modelos = crearModelos()
+    #mejores_modelos = buscarModelos(modelos, X_train, y_train)
 
     # Validacion: umbral con F2 y modelo con ROC-AUC
-    umbrales = elegirUmbrales(mejores_modelos, X_val, y_val)
-    resultadosVal = probarModelos(mejores_modelos, X_val, y_val, umbrales)
-    print("\n=== VALIDACIÓN ===")
-    print(resultadosVal)    
-    print("Umbrales:", umbrales)
-    ganador = resultadosVal.loc[resultadosVal["ROC-AUC"].idxmax(), "Modelo"]
-    print("Modelo elegido:", ganador)
+    #umbrales = elegirUmbrales(mejores_modelos, X_val, y_val)
+    #resultadosVal = probarModelos(mejores_modelos, X_val, y_val, umbrales)
+    #print("\n=== VALIDACIÓN ===")
+    #print(resultadosVal)    
+    #print("Umbrales:", umbrales)
+    #ganador = resultadosVal.loc[resultadosVal["ROC-AUC"].idxmax(), "Modelo"]
+    #print("Modelo elegido:", ganador)
 
     # Test final
+    mejores_modelos, umbrales = crear_modelos_optimos(X_train, y_train)
     resultadosTest = probarModelos(mejores_modelos, X_test, y_test, umbrales)
     print("\n=== TEST ===")
     print(resultadosTest)
