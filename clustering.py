@@ -3,15 +3,15 @@ import os
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy.stats import chi2_contingency
 from sklearn.cluster import DBSCAN, AgglomerativeClustering, Birch, KMeans
 from sklearn.compose import ColumnTransformer
 from sklearn.metrics import (
     adjusted_rand_score,
     calinski_harabasz_score,
     davies_bouldin_score,
-    normalized_mutual_info_score,
+    mutual_info_score,
     silhouette_score,
+    v_measure_score,
 )
 from sklearn.mixture import GaussianMixture
 from sklearn.neighbors import NearestNeighbors
@@ -79,6 +79,7 @@ FEATURE_SETS = {
     "all": NUM_COLS + BIN_COLS + CAT_COLS,
     "clinical": CLINICAL_COLS,
     "lifestyle": LIFESTYLE_COLS,
+    "clinical + lifestyle": CLINICAL_COLS + LIFESTYLE_COLS,
 }
 
 FEATURE_SET = "clinical"
@@ -124,32 +125,28 @@ def build_preprocessor(X):
 
 
 # ----------------------------------------------------------------------------
-# METRICAS
+# TENDENCIA DE CLUSTERING (Hopkins)
 # ----------------------------------------------------------------------------
 
-def evaluate(X, labels, y):
-    "Internal and External metrics for clustering evaluation, DBSCAN(-1) is not evaluated"
-    mask = labels != -1
-    n_clusters = len(np.unique(labels[mask]))
-    res = {"n_clusters": n_clusters, "noise_%": round((~mask).mean() * 100, 2)}
-    if n_clusters > 1:
-        res["Silhouette"] = round(silhouette_score(X[mask], labels[mask]), 3)
-        res["Calinski-Harabasz"] = round(calinski_harabasz_score(X[mask], labels[mask]), 1)
-        res["Davies-Bouldin"] = round(davies_bouldin_score(X[mask], labels[mask]), 3)
-    else:
-        res["Silhouette"] = res["Calinski-Harabasz"] = res["Davies-Bouldin"] = np.nan
+def hopkins_statistic(X, m=None, seed = RS):
+    """Hopkins statistic: H = sum(u) / (sum(u) + sum(w)).
+    u: distance from random uniform points (in the data bounding box) to the nearest
+       real point.
+    w: distance from randomly chosen real points to their nearest OTHER real point.
+    H ~ 0.5: data look uniformly distributed; H close to 1: data look clustered."""
+    rng = np.random.default_rng(seed)
+    n, d = X.shape
+    m = m or max(1, int(0.1 * n))
+    nn = NearestNeighbors(n_neighbors=2).fit(X)
+    real = X[rng.choice(n, size=m, replace=False)]
+    w = nn.kneighbors(real, n_neighbors = 2)[0][:, 1]  # distance to nearest OTHER real point
+    synthetic = rng.uniform(X.min(axis=0), X.max(axis=0), size=(m, d))
+    u = nn.kneighbors(synthetic, n_neighbors = 1)[0][:, 0]  # distance to nearest real point
+    return float(u.sum() / (u.sum() + w.sum()))
 
-    res["ARI"] = adjusted_rand_score(y, labels)
-    res["NMI"] = normalized_mutual_info_score(y, labels)
-    return res
-
-
-def cramers_v(labels, y):
-    """Effect size of the association between cluster and diagnosis (0 to 1)."""
-    tabla = pd.crosstab(labels, y)
-    chi2 = chi2_contingency(tabla, correction=False)[0]
-    return float(np.sqrt(chi2 / (tabla.values.sum() * (min(tabla.shape) - 1))))
-
+# ----------------------------------------------------------------------------
+# METRICAS
+# ----------------------------------------------------------------------------
 
 def sweep_k(X, y, ks = K_RANGE):
     "Try KMeans, GMM, Birch and AgglomerativeClustering for different K and return the metrics"
@@ -188,6 +185,37 @@ def dbscan_grid(X, y, min_samples_list=(10, 30), quantiles=(0.5, 0.75, 0.9, 0.95
             }
             rows.append(row)
     return pd.DataFrame(rows)
+
+
+def stability_check(X, labels_full, k=K_FINAL, n_rep=5, frac=0.5):
+    """ARI between the full-data clustering and clusterings fitted on random subsets."""
+    aris = []
+    for r in range(n_rep):
+        rng = np.random.default_rng(r)
+        sub = rng.choice(len(X), size=int(len(X) * frac), replace=False)
+        km_sub = KMeans(n_clusters=k, init="k-means++", n_init=10, random_state=r).fit(X[sub])
+        aris.append(adjusted_rand_score(labels_full, km_sub.predict(X)))
+    print(f"Stability ARI (fit on {frac:.0%}, predict all): "
+          f"mean={np.mean(aris):.3f}, min={np.min(aris):.3f}")
+    return aris
+
+
+def evaluate(X, labels, y):
+    "Internal and External metrics for clustering evaluation, DBSCAN(-1) is not evaluated"
+    mask = labels != -1
+    n_clusters = len(np.unique(labels[mask]))
+    res = {"n_clusters": n_clusters, "noise_%": round((~mask).mean() * 100, 2)}
+    if n_clusters > 1:
+        res["Silhouette"] = round(silhouette_score(X[mask], labels[mask]), 3)
+        res["Calinski-Harabasz"] = round(calinski_harabasz_score(X[mask], labels[mask]), 1)
+        res["Davies-Bouldin"] = round(davies_bouldin_score(X[mask], labels[mask]), 3)
+    else:
+        res["Silhouette"] = res["Calinski-Harabasz"] = res["Davies-Bouldin"] = np.nan
+
+    res["ARI"] = adjusted_rand_score(y, labels)
+    res["MI"] = round(mutual_info_score(y, labels), 3)
+    res["V_measure"] = round(v_measure_score(y, labels), 3)
+    return res
 
 
 # ----------------------------------------------------------------------------
@@ -250,6 +278,41 @@ def plot_heatmap(df, labels, cols):
     plt.close()
 
 
+def plot_clusters_scatter(df, labels, pairs=None, n_points=5000):
+    """Scatter plots of the clusters in pairs of original variables.
+    Big X markers are the cluster centroids; the legend shows the diabetes prevalence."""
+    if pairs is None:
+        pairs = [
+            ("age", "bmi"),
+            ("bmi", "triglycerides"),
+            ("age", "ldl_cholesterol"),
+            ("systolic_bp", "cholesterol_total"),
+        ]
+    rng = np.random.default_rng(RS)
+    idx = rng.choice(len(df), size=min(n_points, len(df)), replace=False)
+    d = df.assign(cluster=labels)
+    sample = d.iloc[idx]
+    prev = d.groupby("cluster")[TARGET].mean() * 100
+    cmap = plt.get_cmap("tab10")
+
+    fig, axes = plt.subplots(2, 2, figsize=(11, 9))
+    for ax, (xv, yv) in zip(axes.ravel(), pairs):
+        for c, g in sample.groupby("cluster"):
+            ax.scatter(g[xv], g[yv], s=6, alpha=0.35, color=cmap(c),
+                       label=f"Cluster {c} ({prev[c]:.1f} % diabetes)")
+        cent = d.groupby("cluster")[[xv, yv]].mean()
+        ax.scatter(cent[xv], cent[yv], marker="X", s=220, edgecolors="black",
+                   c=[cmap(c) for c in cent.index])
+        ax.set(xlabel=xv, ylabel=yv)
+    handles, names = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, names, loc="lower center", ncol=2, markerscale=3)
+    fig.suptitle(f"K-means (k={d['cluster'].nunique()}) clusters on original variables "
+                 f"({len(sample)} random points)")
+    plt.tight_layout(rect=(0, 0.07, 1, 0.97))
+    plt.savefig(f"{OUT_DIR}/05_clusters_scatter.png", dpi=150)
+    plt.close()
+
+
 # ----------------------------------------------------------------------------
 # PERFILADO
 # ----------------------------------------------------------------------------
@@ -301,8 +364,8 @@ def run_config(df, y, cols, k, seed=RS):
         "Silhouette": m["Silhouette"],
         "Davies-Bouldin": m["Davies-Bouldin"],
         "ARI": m["ARI"],
-        "NMI": m["NMI"],
-        "Cramers_V": round(cramers_v(labels, y), 3),
+        "MI": m["MI"],
+        "V_measure": m["V_measure"],
         "prev_min_%": round(prev.min(), 1),
         "prev_max_%": round(prev.max(), 1),
         "prev_range_pp": round(prev.max() - prev.min(), 1),
@@ -315,9 +378,11 @@ def compare_configs(df, y, ks=(3, 4, 5)):
         "all": FEATURE_SETS["all"],
         "clinical": FEATURE_SETS["clinical"],
         "lifestyle": FEATURE_SETS["lifestyle"],
+        "clinical + lifestyle": FEATURE_SETS["clinical"]+ FEATURE_SETS["lifestyle"],
         "all + markers": FEATURE_SETS["all"] + MARKERS,
         "clinical + markers": FEATURE_SETS["clinical"] + MARKERS,
         "lifestyle + markers": FEATURE_SETS["lifestyle"] + MARKERS,
+        "clinical + lifestyle + markers": FEATURE_SETS["clinical"] + FEATURE_SETS["lifestyle"] + MARKERS,
     }
     rows = []
     for name, cols in configs.items():
@@ -327,17 +392,6 @@ def compare_configs(df, y, ks=(3, 4, 5)):
     return pd.DataFrame(rows)
 
 
-def stability_check(X, labels_full, k=K_FINAL, n_rep=5, frac=0.5):
-    """ARI between the full-data clustering and clusterings fitted on random subsets."""
-    aris = []
-    for r in range(n_rep):
-        rng = np.random.default_rng(r)
-        sub = rng.choice(len(X), size=int(len(X) * frac), replace=False)
-        km_sub = KMeans(n_clusters=k, init="k-means++", n_init=10, random_state=r).fit(X[sub])
-        aris.append(adjusted_rand_score(labels_full, km_sub.predict(X)))
-    print(f"Stability ARI (fit on {frac:.0%}, predict all): "
-          f"mean={np.mean(aris):.3f}, min={np.min(aris):.3f}")
-    return aris
 # ----------------------------------------------------------------------------
 # MAIN
 # ----------------------------------------------------------------------------
@@ -361,12 +415,15 @@ def main():
     idx = rng.choice(len(df), size=min(N_SAMPLE, len(df)), replace=False)
     X_s, y_s = X[idx], y[idx]
 
-    # 3. Sweep of algorithms and k
+    # 3. Cluster tendency
+    print(f"Hopkins statistic (sample of {len(X_s)} rows): {hopkins_statistic(X_s):.3f}")
+
+    # 4. Sweep of algorithms and k
     print("\nSweep of k...")
     sweep = sweep_k(X_s, y_s)
     sweep.to_csv(f"{OUT_DIR}/sweep_k.csv", index=False)
     sweep[sweep["k"] == K_FINAL][
-        ["Model", "Silhouette", "Calinski-Harabasz", "Davies-Bouldin", "ARI", "NMI"]
+        ["Model", "Silhouette", "Calinski-Harabasz", "Davies-Bouldin", "ARI","MI", "V_measure"]
     ].to_csv(f"{OUT_DIR}/table_models_k{K_FINAL}.csv", index=False)
     print(sweep.round(3).to_string(index=False))
     plot_sweep(sweep)
@@ -377,28 +434,27 @@ def main():
     db.to_csv(f"{OUT_DIR}/dbscan_grid.csv", index=False)
     print(db.round(3).to_string(index=False))
 
-    # 4. Final model (change K_FINAL / the model according to the sweep)
+    # 5. Final model (change K_FINAL / the model according to the sweep)
     km = KMeans(n_clusters=K_FINAL, init="k-means++", n_init=10, random_state=RS).fit(X)
     labels = km.labels_
     print(f"\nFinal Model: K-means with k={K_FINAL}")
     print(pd.Series(evaluate(X_s, labels[idx], y_s)).round(3))
-    print(f"Cramer's V (cluster vs diagnosis): {cramers_v(labels, y):.3f}")
-
     stability_check(X, labels)
 
-    # 5. Profiling
+    # 6. Profiling
     profile, num_all = profile_clusters(df, labels)
     profile.to_csv(f"{OUT_DIR}/profile_clusters.csv")
     print("\nCluster profile:")
     print(profile.round(2).T)
     print_categorical(df, labels)
 
-    # 6. Figures
+    # 7. Figures
     heat_cols = num_all + BIN_COLS
     plot_prevalence(profile, y.mean() * 100)
     plot_heatmap(df, labels, heat_cols)
+    plot_clusters_scatter(df, labels)
 
-    # 7. Comparison of feature sets / markers
+    # 8. Comparison of feature sets / markers
     if RUN_COMPARISON:
         print("\nComparing configurations...")
         comparison = compare_configs(df, y)

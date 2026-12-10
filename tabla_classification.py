@@ -9,11 +9,17 @@ from sklearn.preprocessing import StandardScaler, KBinsDiscretizer
 from sklearn.naive_bayes import CategoricalNB
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier
+import os
+import matplotlib.pyplot as plt
+from sklearn.tree import plot_tree
 from sklearn.svm import LinearSVC
 from sklearn.metrics import (recall_score, precision_score, f1_score, fbeta_score,
-                             matthews_corrcoef, confusion_matrix, make_scorer)
+                             matthews_corrcoef, make_scorer,
+                             average_precision_score, roc_auc_score,
+                             precision_recall_curve)
 
 RS = 42
+OUTPUT_DIR = "./figures/classification"
 
 def getXy():
     # Sacar todos los Xs e Ys
@@ -50,7 +56,7 @@ def crearModelos():
         "min_samples_split": [2, 10, 25, 50, 100],
         "max_features":      [None, "sqrt", "log2", 0.5, 0.8],
         "ccp_alpha":         [0, 1e-5, 1e-4, 1e-3, 1e-2],
-        "class_weight":      ["balanced", None, {0: 1, 1: 3}, {0: 1, 1: 5}]
+        "class_weight":      ["balanced", None, {0:1, 1:8}, {1:10}, {1:15}]
     }
 
     # Random Forest
@@ -79,20 +85,19 @@ def crearModelos():
 
     # Diccionario con el modelo, sus hiperparametros y el numero de combinaciones a probar
     modelos = {
-        "Bayes":         [bayes,    bayes_params, 200],
-        "CART":          [cart,     cart_params,  200],
+        "Bayes":         [bayes,    bayes_params, 500],
+        "CART":          [cart,     cart_params,  500],
         "Random Forest": [rand_for, rf_params,    200],   
-        "SVM":           [svm,      svm_params,   200]
+        "SVM":           [svm,      svm_params,   500]
     }
     return modelos
 
 def buscarModelos(modelos, X_train, y_train):
-    f2 = make_scorer(fbeta_score, beta=2)
     mejores = {}
 
     for nombre, (modelo, params, n_iter) in modelos.items():
         print("Buscando:", nombre)
-        busqueda = RandomizedSearchCV(modelo, params, n_iter=n_iter, scoring=f2, cv=3,
+        busqueda = RandomizedSearchCV(modelo, params, n_iter=n_iter, scoring="roc_auc", cv=3,
                                       n_jobs=-1, random_state=RS)
         busqueda.fit(X_train, y_train)
         print(nombre, "->", busqueda.best_params_)
@@ -100,39 +105,45 @@ def buscarModelos(modelos, X_train, y_train):
 
     return mejores
 
-def probarModelos(mejores, X_val, y_val):
-    # Listas de métricas
-    sensitivity, specificity, precision = [], [], []
-    f1, f2, mcc = [], [], []
-    fn_l, fp_l = [], []
+def obtener_scores(modelo, X):
+    "Probabilidad de ser diabético; si el modelo no tiene predict_proba (LinearSVC) usa decision_function"
+    if hasattr(modelo, "predict_proba"):
+        return modelo.predict_proba(X)[:, 1], 0.5
+    return modelo.decision_function(X), 0.0   # umbral equivalente a predict() en SVM
 
-    # Pruebas sobre validación con los mejores hiperparametros encontrados
-    for modelo in mejores.values():
-        y_val_pred = modelo.predict(X_val)
+def elegirUmbrales(mejores, X_val, y_val):
+    "Para cada modelo, el umbral que maximiza F2 en validación"
+    umbrales = {}
 
-        sensitivity.append(recall_score(y_val, y_val_pred, pos_label=1))
-        specificity.append(recall_score(y_val, y_val_pred, pos_label=0))
-        precision.append(precision_score(y_val, y_val_pred, zero_division=0))
-        f1.append(f1_score(y_val, y_val_pred))
-        f2.append(fbeta_score(y_val, y_val_pred, beta=2))
-        mcc.append(matthews_corrcoef(y_val, y_val_pred))
+    for nombre, modelo in mejores.items():
+        y_score, _ = obtener_scores(modelo, X_val)
+        precision, recall, cortes = precision_recall_curve(y_val, y_score)
+        precision, recall = precision[:-1], recall[:-1]   # el último punto no tiene umbral
+        f2 = 5 * precision * recall / (4 * precision + recall + 1e-12) # numero final para no dividir entre 0
+        umbrales[nombre] = float(cortes[np.argmax(f2)])
 
-        tn, fp, fn, tp = confusion_matrix(y_val, y_val_pred).ravel()
-        fn_l.append(fn); fp_l.append(fp)
+    return umbrales
 
-    # Data frame de resultados
-    resultados = pd.DataFrame({
-        "Modelo":      list(mejores.keys()),
-        "Sensitivity": np.round(sensitivity, 4),
-        "Specificity": np.round(specificity, 4),
-        "Precision":   np.round(precision, 4),
-        "F1":          np.round(f1, 4),
-        "F2":          np.round(f2, 4),
-        "MCC":         np.round(mcc, 4),
-        "FN":          fn_l,
-        "FP":          fp_l,
-    })
-    return resultados
+def probarModelos(mejores, X_test, y_test, umbrales=None):
+    filas = []
+
+    for nombre, modelo in mejores.items():
+        y_score, umbral_defecto = obtener_scores(modelo, X_test)
+        u = umbral_defecto if umbrales is None else umbrales[nombre]
+        y_pred = (y_score >= u).astype(int)
+
+        filas.append({
+            "Modelo":    nombre,
+            "PR-AUC":    average_precision_score(y_test, y_score),
+            "ROC-AUC":   roc_auc_score(y_test, y_score),
+            "Recall":    recall_score(y_test, y_pred),
+            "Precision": precision_score(y_test, y_pred, zero_division=0),
+            "F1":        f1_score(y_test, y_pred),
+            "F2":        fbeta_score(y_test, y_pred, beta=2),
+            "MCC":       matthews_corrcoef(y_test, y_pred),
+        })
+
+    return pd.DataFrame(filas).round(4)
 
 def crear_modelos_optimos(X_train, y_train):
     discretizar = ColumnTransformer(
@@ -150,8 +161,8 @@ def crear_modelos_optimos(X_train, y_train):
 
     cart = DecisionTreeClassifier(
         splitter="best", min_samples_split=10, min_samples_leaf=100,
-        max_features=0.8, max_depth=None, criterion="entropy",
-        class_weight="balanced", ccp_alpha=0.0001, random_state=RS,
+        max_features=0.8, max_depth=12, criterion="entropy",
+        class_weight={0: 1, 1: 8}, ccp_alpha=1e-04, random_state=RS,
     )
 
     rand_for = RandomForestClassifier(
@@ -164,7 +175,7 @@ def crear_modelos_optimos(X_train, y_train):
     svm = make_pipeline(
         StandardScaler(),
         LinearSVC(
-            C=0.004077930064886687, class_weight="balanced", dual=False,
+            C=0.0014507071634180578, class_weight="balanced", dual=False,
             loss="squared_hinge", penalty="l1", random_state=RS,
         ),
     )
@@ -176,16 +187,26 @@ def crear_modelos_optimos(X_train, y_train):
         "SVM": svm.fit(X_train, y_train),
     }
 
+
+    
+
 def main():
     X_train, X_val, X_test, y_train, y_val, y_test = getXy()
-    #modelos = crearModelos()
-    #mejores = buscarModelos(modelos, X_train, y_train)
-    #resultados = probarModelos(mejores, X_val, y_val)
-    #print(resultados)
+    modelos = crearModelos()
+    mejores_modelos = buscarModelos(modelos, X_train, y_train)
+
+    # Validacion: umbral con F2 y modelo con ROC-AUC
+    umbrales = elegirUmbrales(mejores_modelos, X_val, y_val)
+    resultadosVal = probarModelos(mejores_modelos, X_val, y_val, umbrales)
+    print("\n=== VALIDACIÓN ===")
+    print(resultadosVal)    
+    print("Umbrales:", umbrales)
+    ganador = resultadosVal.loc[resultadosVal["ROC-AUC"].idxmax(), "Modelo"]
+    print("Modelo elegido:", ganador)
 
     # Test final
-    mejores_modelos = crear_modelos_optimos(X_train, y_train)
-    resultadosTest = probarModelos(mejores_modelos, X_test, y_test)
+    resultadosTest = probarModelos(mejores_modelos, X_test, y_test, umbrales)
+    print("\n=== TEST ===")
     print(resultadosTest)
 
 if __name__ == "__main__":
