@@ -15,7 +15,8 @@ from sklearn.tree import plot_tree
 from sklearn.svm import LinearSVC
 from sklearn.metrics import (recall_score, precision_score, f1_score, fbeta_score,
                              matthews_corrcoef, make_scorer,
-                             average_precision_score, roc_auc_score)
+                             average_precision_score, roc_auc_score,
+                             precision_recall_curve)
 
 RS = 42
 OUTPUT_DIR = "./figures/classification"
@@ -92,12 +93,11 @@ def crearModelos():
     return modelos
 
 def buscarModelos(modelos, X_train, y_train):
-    f2 = make_scorer(fbeta_score, beta=2)
     mejores = {}
 
     for nombre, (modelo, params, n_iter) in modelos.items():
         print("Buscando:", nombre)
-        busqueda = RandomizedSearchCV(modelo, params, n_iter=n_iter, scoring=f2, cv=3,
+        busqueda = RandomizedSearchCV(modelo, params, n_iter=n_iter, scoring="roc_auc", cv=3,
                                       n_jobs=-1, random_state=RS)
         busqueda.fit(X_train, y_train)
         print(nombre, "->", busqueda.best_params_)
@@ -111,12 +111,25 @@ def obtener_scores(modelo, X):
         return modelo.predict_proba(X)[:, 1], 0.5
     return modelo.decision_function(X), 0.0   # umbral equivalente a predict() en SVM
 
-def probarModelos(mejores, X_test, y_test, umbral=None):
+def elegirUmbrales(mejores, X_val, y_val):
+    "Para cada modelo, el umbral que maximiza F2 en validación"
+    umbrales = {}
+
+    for nombre, modelo in mejores.items():
+        y_score, _ = obtener_scores(modelo, X_val)
+        precision, recall, cortes = precision_recall_curve(y_val, y_score)
+        precision, recall = precision[:-1], recall[:-1]   # el último punto no tiene umbral
+        f2 = 5 * precision * recall / (4 * precision + recall + 1e-12) # numero final para no dividir entre 0
+        umbrales[nombre] = float(cortes[np.argmax(f2)])
+
+    return umbrales
+
+def probarModelos(mejores, X_test, y_test, umbrales=None):
     filas = []
 
     for nombre, modelo in mejores.items():
         y_score, umbral_defecto = obtener_scores(modelo, X_test)
-        u = umbral_defecto if umbral is None else umbral
+        u = umbral_defecto if umbrales is None else umbrales[nombre]
         y_pred = (y_score >= u).astype(int)
 
         filas.append({
@@ -179,14 +192,21 @@ def crear_modelos_optimos(X_train, y_train):
 
 def main():
     X_train, X_val, X_test, y_train, y_val, y_test = getXy()
-    #modelos = crearModelos()
-    #mejores = buscarModelos(modelos, X_train, y_train)
-    #resultados = probarModelos(mejores, X_val, y_val)
-    #print(resultados)
+    modelos = crearModelos()
+    mejores_modelos = buscarModelos(modelos, X_train, y_train)
+
+    # Validacion: umbral con F2 y modelo con ROC-AUC
+    umbrales = elegirUmbrales(mejores_modelos, X_val, y_val)
+    resultadosVal = probarModelos(mejores_modelos, X_val, y_val, umbrales)
+    print("\n=== VALIDACIÓN ===")
+    print(resultadosVal)    
+    print("Umbrales:", umbrales)
+    ganador = resultadosVal.loc[resultadosVal["ROC-AUC"].idxmax(), "Modelo"]
+    print("Modelo elegido:", ganador)
 
     # Test final
-    mejores_modelos = crear_modelos_optimos(X_train, y_train)
-    resultadosTest = probarModelos(mejores_modelos, X_test, y_test)
+    resultadosTest = probarModelos(mejores_modelos, X_test, y_test, umbrales)
+    print("\n=== TEST ===")
     print(resultadosTest)
 
 if __name__ == "__main__":
