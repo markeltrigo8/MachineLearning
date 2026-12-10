@@ -13,7 +13,7 @@ import os
 import matplotlib.pyplot as plt
 from sklearn.tree import plot_tree
 from sklearn.svm import LinearSVC
-from sklearn.metrics import (PrecisionRecallDisplay, recall_score, precision_score, f1_score, fbeta_score,
+from sklearn.metrics import (ConfusionMatrixDisplay, PrecisionRecallDisplay, recall_score, precision_score, f1_score, fbeta_score,
                              matthews_corrcoef, make_scorer,
                              average_precision_score, roc_auc_score,
                              precision_recall_curve)
@@ -197,36 +197,64 @@ def crear_modelos_optimos(X_train, y_train):
     return modelos, umbrales
 
 
-def plot_resultados(X_test, y_test, modelos):
-    #Plot 1 curva PR
+def plot_resultados(X_test, y_test, modelos, umbrales_f2):
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+    # Plot 1: PR Curve
     prevalencia = y_test.mean()
     fig, ax = plt.subplots(figsize=(7.5, 5.5))
     for nombre, modelo in modelos.items():
-        scores = obtener_scores(modelo, X_test)
+        scores, _ = obtener_scores(modelo, X_test)
         ap = average_precision_score(y_test, scores)
-        PrecisionRecallDisplay.from_predictions(
-            y_test, scores, name=f"{nombre} (PR-AUC = {ap:.3f})", ax=ax
-        )
+        precision, recall, _ = precision_recall_curve(y_test, scores)
+        ax.plot(recall, precision, drawstyle="steps-post",
+                label=f"{nombre} (PR-AUC = {ap:.3f})")
 
     ax.axhline(
         prevalencia,
         color="black",
         linestyle="--",
         linewidth=1.2,
-        label=f"Clasificador aleatorio / Prevalencia ({prevalencia:.3f})",
+        label=f"Random Classifier / Prevalence ({prevalencia:.3f})",
     )
-    ax.set_title("Curvas Precision-Recall en Test")
-    ax.set_xlabel("Recall (Sensibilidad)")
+    ax.set_title("Precision-Recall Curves (Test Set)")
+    ax.set_xlabel("Recall (Sensitivity)")
     ax.set_ylabel("Precision")
     ax.legend(loc="upper right")
     ax.grid(alpha=0.25)
 
     fig.tight_layout()
-    fig.savefig(OUTPUT_DIR / "2_curvas_pr_4modelos.png", dpi=200)
+    fig.savefig(os.path.join(OUTPUT_DIR, "2_curvas_pr_4modelos.png"), dpi=200)
     plt.close(fig)
 
-    #Plot 2 confusion matrixes
-    
+    # Plot 2: Confusion Matrices
+    fig, axs = plt.subplots(2, 2, figsize=(10, 8.5))
+    for ax, (nombre, modelo) in zip(axs.ravel(), modelos.items()):
+        u = umbrales_f2[nombre]
+        scores, _ = obtener_scores(modelo, X_test)
+        preds = (scores >= u).astype(int)
+        ConfusionMatrixDisplay.from_predictions(
+            y_test,
+            preds,
+            normalize="true",
+            values_format=".1%",
+            display_labels=["Healthy (0)", "Diabetic (1)"],
+            cmap="Blues",
+            colorbar=False,
+            ax=ax,
+        )
+        ax.set_title(f"{nombre} (F2 Threshold = {u:.3f})")
+        ax.set_xlabel("Predicted Label")
+        ax.set_ylabel("True Label")
+
+    fig.suptitle(
+        "Row-Normalized Confusion Matrices (Test Set)",
+        fontsize=13,
+        fontweight="bold",
+    )
+    fig.tight_layout()
+    fig.savefig(os.path.join(OUTPUT_DIR, "3_matrices_confusion_2x2.png"), dpi=200)
+    plt.close(fig)
     
 
 def main():
@@ -248,6 +276,7 @@ def main():
     resultadosTest = probarModelos(mejores_modelos, X_test, y_test, umbrales)
     print("\n=== TEST ===")
     print(resultadosTest)
+    plot_resultados(X_test, y_test, mejores_modelos, umbrales)
 
 if __name__ == "__main__":
     main()
