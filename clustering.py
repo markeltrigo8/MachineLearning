@@ -278,6 +278,41 @@ def plot_heatmap(df, labels, cols):
     plt.close()
 
 
+def plot_clusters_scatter(df, labels, pairs=None, n_points=5000):
+    """Scatter plots of the clusters in pairs of original variables.
+    Big X markers are the cluster centroids; the legend shows the diabetes prevalence."""
+    if pairs is None:
+        pairs = [
+            ("age", "bmi"),
+            ("bmi", "triglycerides"),
+            ("age", "ldl_cholesterol"),
+            ("systolic_bp", "cholesterol_total"),
+        ]
+    rng = np.random.default_rng(RS)
+    idx = rng.choice(len(df), size=min(n_points, len(df)), replace=False)
+    d = df.assign(cluster=labels)
+    sample = d.iloc[idx]
+    prev = d.groupby("cluster")[TARGET].mean() * 100
+    cmap = plt.get_cmap("tab10")
+
+    fig, axes = plt.subplots(2, 2, figsize=(11, 9))
+    for ax, (xv, yv) in zip(axes.ravel(), pairs):
+        for c, g in sample.groupby("cluster"):
+            ax.scatter(g[xv], g[yv], s=6, alpha=0.35, color=cmap(c),
+                       label=f"Cluster {c} ({prev[c]:.1f} % diabetes)")
+        cent = d.groupby("cluster")[[xv, yv]].mean()
+        ax.scatter(cent[xv], cent[yv], marker="X", s=220, edgecolors="black",
+                   c=[cmap(c) for c in cent.index])
+        ax.set(xlabel=xv, ylabel=yv)
+    handles, names = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, names, loc="lower center", ncol=2, markerscale=3)
+    fig.suptitle(f"K-means (k={d['cluster'].nunique()}) clusters on original variables "
+                 f"({len(sample)} random points)")
+    plt.tight_layout(rect=(0, 0.07, 1, 0.97))
+    plt.savefig(f"{OUT_DIR}/05_clusters_scatter.png", dpi=150)
+    plt.close()
+
+
 # ----------------------------------------------------------------------------
 # PERFILADO
 # ----------------------------------------------------------------------------
@@ -417,6 +452,7 @@ def main():
     heat_cols = num_all + BIN_COLS
     plot_prevalence(profile, y.mean() * 100)
     plot_heatmap(df, labels, heat_cols)
+    plot_clusters_scatter(df, labels)
 
     # 8. Comparison of feature sets / markers
     if RUN_COMPARISON:
