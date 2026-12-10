@@ -18,10 +18,10 @@ def get_XyClasification(df):
     y = df[TARGET_CLASIFICATION].astype(int)
     return X, y
 
-def get_XyRegression(df, drop_cols = None):
+def get_XyRegression(df, target, drop_cols = None):
     drop_cols = drop_cols or []
-    X = df.drop(columns=[TARGET_REGRESSION] + drop_cols)
-    y = df[TARGET_REGRESSION].astype(float)
+    X = df.drop(columns=[target] + drop_cols)
+    y = df[target].astype(float)
     X = pd.get_dummies(X, drop_first=True)
     return X, y
 

@@ -90,7 +90,7 @@ N_SAMPLE = 8000
 K_RANGE = range(2,11)
 K_FINAL = 4
 BIRCH_THRESHOLD = 2.0
-RUN_COMPARISON = False
+RUN_COMPARISON = True
 
 # ----------------------------------------------------------------------------
 # DATOS
