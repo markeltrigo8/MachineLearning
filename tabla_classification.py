@@ -13,7 +13,7 @@ import os
 import matplotlib.pyplot as plt
 from sklearn.tree import plot_tree
 from sklearn.svm import LinearSVC
-from sklearn.metrics import (recall_score, precision_score, f1_score, fbeta_score,
+from sklearn.metrics import (PrecisionRecallDisplay, recall_score, precision_score, f1_score, fbeta_score,
                              matthews_corrcoef, make_scorer,
                              average_precision_score, roc_auc_score,
                              precision_recall_curve)
@@ -197,6 +197,36 @@ def crear_modelos_optimos(X_train, y_train):
     return modelos, umbrales
 
 
+def plot_resultados(X_test, y_test, modelos):
+    #Plot 1 curva PR
+    prevalencia = y_test.mean()
+    fig, ax = plt.subplots(figsize=(7.5, 5.5))
+    for nombre, modelo in modelos.items():
+        scores = obtener_scores(modelo, X_test)
+        ap = average_precision_score(y_test, scores)
+        PrecisionRecallDisplay.from_predictions(
+            y_test, scores, name=f"{nombre} (PR-AUC = {ap:.3f})", ax=ax
+        )
+
+    ax.axhline(
+        prevalencia,
+        color="black",
+        linestyle="--",
+        linewidth=1.2,
+        label=f"Clasificador aleatorio / Prevalencia ({prevalencia:.3f})",
+    )
+    ax.set_title("Curvas Precision-Recall en Test")
+    ax.set_xlabel("Recall (Sensibilidad)")
+    ax.set_ylabel("Precision")
+    ax.legend(loc="upper right")
+    ax.grid(alpha=0.25)
+
+    fig.tight_layout()
+    fig.savefig(OUTPUT_DIR / "2_curvas_pr_4modelos.png", dpi=200)
+    plt.close(fig)
+
+    #Plot 2 confusion matrixes
+    
     
 
 def main():
