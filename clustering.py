@@ -82,7 +82,7 @@ FEATURE_SETS = {
     "clinical + lifestyle": CLINICAL_COLS + LIFESTYLE_COLS,
 }
 
-FEATURE_SET = "clinical + lifestyle"
+FEATURE_SET = "clinical"
 
 CAT_PROFILE = ["diabetes_stage", "gender", "smoking_status", "income_level"]
 
@@ -148,25 +148,6 @@ def hopkins_statistic(X, m=None, seed = RS):
 # METRICAS
 # ----------------------------------------------------------------------------
 
-def evaluate(X, labels, y):
-    "Internal and External metrics for clustering evaluation, DBSCAN(-1) is not evaluated"
-    mask = labels != -1
-    n_clusters = len(np.unique(labels[mask]))
-    res = {"n_clusters": n_clusters, "noise_%": round((~mask).mean() * 100, 2)}
-    if n_clusters > 1:
-        res["Silhouette"] = round(silhouette_score(X[mask], labels[mask]), 3)
-        res["Calinski-Harabasz"] = round(calinski_harabasz_score(X[mask], labels[mask]), 1)
-        res["Davies-Bouldin"] = round(davies_bouldin_score(X[mask], labels[mask]), 3)
-    else:
-        res["Silhouette"] = res["Calinski-Harabasz"] = res["Davies-Bouldin"] = np.nan
-
-    res["ARI"] = adjusted_rand_score(y, labels)
-    res["MI"] = round(mutual_info_score(y, labels), 3)
-    res["V_measure"] = round(v_measure_score(y, labels), 3)
-    return res
-
-
-
 def sweep_k(X, y, ks = K_RANGE):
     "Try KMeans, GMM, Birch and AgglomerativeClustering for different K and return the metrics"
     rows = []
@@ -217,6 +198,24 @@ def stability_check(X, labels_full, k=K_FINAL, n_rep=5, frac=0.5):
     print(f"Stability ARI (fit on {frac:.0%}, predict all): "
           f"mean={np.mean(aris):.3f}, min={np.min(aris):.3f}")
     return aris
+
+
+def evaluate(X, labels, y):
+    "Internal and External metrics for clustering evaluation, DBSCAN(-1) is not evaluated"
+    mask = labels != -1
+    n_clusters = len(np.unique(labels[mask]))
+    res = {"n_clusters": n_clusters, "noise_%": round((~mask).mean() * 100, 2)}
+    if n_clusters > 1:
+        res["Silhouette"] = round(silhouette_score(X[mask], labels[mask]), 3)
+        res["Calinski-Harabasz"] = round(calinski_harabasz_score(X[mask], labels[mask]), 1)
+        res["Davies-Bouldin"] = round(davies_bouldin_score(X[mask], labels[mask]), 3)
+    else:
+        res["Silhouette"] = res["Calinski-Harabasz"] = res["Davies-Bouldin"] = np.nan
+
+    res["ARI"] = adjusted_rand_score(y, labels)
+    res["MI"] = round(mutual_info_score(y, labels), 3)
+    res["V_measure"] = round(v_measure_score(y, labels), 3)
+    return res
 
 
 # ----------------------------------------------------------------------------
@@ -276,6 +275,41 @@ def plot_heatmap(df, labels, cols):
     fig.colorbar(im, ax=ax)
     plt.tight_layout()
     plt.savefig(f"{OUT_DIR}/04_heatmap.png", dpi=150)
+    plt.close()
+
+
+def plot_clusters_scatter(df, labels, pairs=None, n_points=5000):
+    """Scatter plots of the clusters in pairs of original variables.
+    Big X markers are the cluster centroids; the legend shows the diabetes prevalence."""
+    if pairs is None:
+        pairs = [
+            ("age", "bmi"),
+            ("bmi", "triglycerides"),
+            ("age", "ldl_cholesterol"),
+            ("systolic_bp", "cholesterol_total"),
+        ]
+    rng = np.random.default_rng(RS)
+    idx = rng.choice(len(df), size=min(n_points, len(df)), replace=False)
+    d = df.assign(cluster=labels)
+    sample = d.iloc[idx]
+    prev = d.groupby("cluster")[TARGET].mean() * 100
+    cmap = plt.get_cmap("tab10")
+
+    fig, axes = plt.subplots(2, 2, figsize=(11, 9))
+    for ax, (xv, yv) in zip(axes.ravel(), pairs):
+        for c, g in sample.groupby("cluster"):
+            ax.scatter(g[xv], g[yv], s=6, alpha=0.35, color=cmap(c),
+                       label=f"Cluster {c} ({prev[c]:.1f} % diabetes)")
+        cent = d.groupby("cluster")[[xv, yv]].mean()
+        ax.scatter(cent[xv], cent[yv], marker="X", s=220, edgecolors="black",
+                   c=[cmap(c) for c in cent.index])
+        ax.set(xlabel=xv, ylabel=yv)
+    handles, names = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, names, loc="lower center", ncol=2, markerscale=3)
+    fig.suptitle(f"K-means (k={d['cluster'].nunique()}) clusters on original variables "
+                 f"({len(sample)} random points)")
+    plt.tight_layout(rect=(0, 0.07, 1, 0.97))
+    plt.savefig(f"{OUT_DIR}/05_clusters_scatter.png", dpi=150)
     plt.close()
 
 
@@ -344,11 +378,11 @@ def compare_configs(df, y, ks=(3, 4, 5)):
         "all": FEATURE_SETS["all"],
         "clinical": FEATURE_SETS["clinical"],
         "lifestyle": FEATURE_SETS["lifestyle"],
-        "clinical + lifestyle": FEATURE_SETS["clinical + lifestyle"],
+        "clinical + lifestyle": FEATURE_SETS["clinical"]+ FEATURE_SETS["lifestyle"],
         "all + markers": FEATURE_SETS["all"] + MARKERS,
         "clinical + markers": FEATURE_SETS["clinical"] + MARKERS,
         "lifestyle + markers": FEATURE_SETS["lifestyle"] + MARKERS,
-        "clinical + lifestyle + markers": FEATURE_SETS["clinical + lifestyle"] + MARKERS,
+        "clinical + lifestyle + markers": FEATURE_SETS["clinical"] + FEATURE_SETS["lifestyle"] + MARKERS,
     }
     rows = []
     for name, cols in configs.items():
@@ -418,6 +452,7 @@ def main():
     heat_cols = num_all + BIN_COLS
     plot_prevalence(profile, y.mean() * 100)
     plot_heatmap(df, labels, heat_cols)
+    plot_clusters_scatter(df, labels)
 
     # 8. Comparison of feature sets / markers
     if RUN_COMPARISON:
