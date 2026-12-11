@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 from sklearn.tree import plot_tree
 from sklearn.svm import LinearSVC
 from sklearn.metrics import (ConfusionMatrixDisplay, PrecisionRecallDisplay, recall_score, precision_score, f1_score, fbeta_score,
-                             matthews_corrcoef, make_scorer,
+                             matthews_corrcoef,
                              average_precision_score, roc_auc_score,
                              precision_recall_curve)
 
@@ -106,13 +106,13 @@ def buscarModelos(modelos, X_train, y_train):
     return mejores
 
 def obtener_scores(modelo, X):
-    "Probabilidad de ser diabético; si el modelo no tiene predict_proba (LinearSVC) usa decision_function"
+    # Probabilidad de ser diabetico
     if hasattr(modelo, "predict_proba"):
         return modelo.predict_proba(X)[:, 1], 0.5
     return modelo.decision_function(X), 0.0   # umbral equivalente a predict() en SVM
 
 def elegirUmbrales(mejores, X_val, y_val):
-    "Para cada modelo, el umbral que maximiza F2 en validación"
+    # Buscar el umbral que maximice los resultados
     umbrales = {}
 
     for nombre, modelo in mejores.items():
@@ -146,6 +146,7 @@ def probarModelos(mejores, X_test, y_test, umbrales=None):
     return pd.DataFrame(filas).round(4)
 
 def crear_modelos_optimos(X_train, y_train):
+    # Creacion de los modelos con los resultados optimos optenidos, para no tener que entrenar los modelos todas las veces de nuevo
     discretizar = ColumnTransformer(
         transformers=[
             ("bmi",  KBinsDiscretizer(n_bins=10, encode="ordinal", strategy="quantile"), ["BMI"]),
