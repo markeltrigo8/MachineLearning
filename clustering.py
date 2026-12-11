@@ -19,7 +19,8 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 RS = 42
 DATA_PATH = "./data/diabetes_dataset.csv"
-OUT_DIR = "./figures/clustering_clinical_8000_42"
+OUT_DIR = "./figures/clustering/clustering_clinical_8000_42"
+OUT_DIR_CSV = "./results/clustering/clustering_clinical_8000_42"
 TARGET = "diagnosed_diabetes"
 
 LEAK_ALWAYS = [TARGET, "diabetes_stage", "diabetes_risk_score"]
@@ -418,17 +419,17 @@ def main():
     # 4. Sweep of algorithms and k
     print("\nSweep of k...")
     sweep = sweep_k(X_s, y_s)
-    sweep.to_csv(f"{OUT_DIR}/sweep_k.csv", index=False)
+    sweep.to_csv(f"{OUT_DIR_CSV}/sweep_k.csv", index=False)
     sweep[sweep["k"] == K_FINAL][
         ["Model", "Silhouette", "Calinski-Harabasz", "Davies-Bouldin", "ARI","MI", "V_measure"]
-    ].to_csv(f"{OUT_DIR}/table_models_k{K_FINAL}.csv", index=False)
+    ].to_csv(f"{OUT_DIR_CSV}/table_models_k{K_FINAL}.csv", index=False)
     print(sweep.round(3).to_string(index=False))
     plot_sweep(sweep)
 
     print("\nDBSCAN...")
     plot_kdistance(X_s)
     db = dbscan_grid(X_s, y_s)
-    db.to_csv(f"{OUT_DIR}/dbscan_grid.csv", index=False)
+    db.to_csv(f"{OUT_DIR_CSV}/dbscan_grid.csv", index=False)
     print(db.round(3).to_string(index=False))
 
     # 5. Final model (change K_FINAL / the model according to the sweep)
@@ -440,7 +441,7 @@ def main():
 
     # 6. Profiling
     profile, num_all = profile_clusters(df, labels)
-    profile.to_csv(f"{OUT_DIR}/profile_clusters.csv")
+    profile.to_csv(f"{OUT_DIR_CSV}/profile_clusters.csv", index=False)
     print("\nCluster profile:")
     print(profile.round(2).T)
     print_categorical(df, labels)
@@ -455,7 +456,7 @@ def main():
     if RUN_COMPARISON:
         print("\nComparing configurations...")
         comparison = compare_configs(df, y)
-        comparison.to_csv(f"{OUT_DIR}/comparison_configs.csv", index=False)
+        comparison.to_csv(f"{OUT_DIR_CSV}/comparison_configs.csv", index=False)
         print(comparison.to_string(index=False))
 
     print(f"\nTables and figures saved to {OUT_DIR}/")
