@@ -110,7 +110,7 @@ def get_features(df):
 
 
 def build_preprocessor(X):
-    """Scale numeric columns, one-hot encode categorical ones, keep binary ones."""
+    "Scale numeric columns, one-hot encode categorical ones, keep binary ones."
     num_cols = [c for c in X.columns if c not in CAT_COLS + BIN_COLS]
     bin_cols = [c for c in BIN_COLS if c in X.columns]
     cat_cols = [c for c in CAT_COLS if c in X.columns]
@@ -132,14 +132,14 @@ def hopkins_statistic(X, m=None, seed = RS):
     """Hopkins statistic: H = sum(u) / (sum(u) + sum(w)).
     u: distance from random uniform points (in the data bounding box) to the nearest
        real point.
-    w: distance from randomly chosen real points to their nearest OTHER real point.
+    w: distance from randomly chosen real points to their nearest other real point.
     H ~ 0.5: data look uniformly distributed; H close to 1: data look clustered."""
     rng = np.random.default_rng(seed)
     n, d = X.shape
     m = m or max(1, int(0.1 * n))
     nn = NearestNeighbors(n_neighbors=2).fit(X)
     real = X[rng.choice(n, size=m, replace=False)]
-    w = nn.kneighbors(real, n_neighbors = 2)[0][:, 1]  # distance to nearest OTHER real point
+    w = nn.kneighbors(real, n_neighbors = 2)[0][:, 1]  # distance to nearest other real point
     synthetic = rng.uniform(X.min(axis=0), X.max(axis=0), size=(m, d))
     u = nn.kneighbors(synthetic, n_neighbors = 1)[0][:, 0]  # distance to nearest real point
     return float(u.sum() / (u.sum() + w.sum()))
@@ -169,8 +169,7 @@ def sweep_k(X, y, ks = K_RANGE):
 
 
 def dbscan_grid(X, y, min_samples_list=(10, 30), quantiles=(0.5, 0.75, 0.9, 0.95, 0.99)):
-    """Try DBSCAN with eps taken from percentiles of the k-distance curve, so the
-    grid adapts to the number of dimensions, and return the metrics."""
+    "Try DBSCAN with eps taken from percentiles of the k-distance curve, so the grid adapts to the number of dimensions, and return the metrics."
     rows = []
     for min_samples in min_samples_list:
         dist, _ = NearestNeighbors(n_neighbors=min_samples).fit(X).kneighbors(X)
@@ -188,7 +187,7 @@ def dbscan_grid(X, y, min_samples_list=(10, 30), quantiles=(0.5, 0.75, 0.9, 0.95
 
 
 def stability_check(X, labels_full, k=K_FINAL, n_rep=5, frac=0.5):
-    """ARI between the full-data clustering and clusterings fitted on random subsets."""
+    "ARI between the full-data clustering and clusterings fitted on random subsets."
     aris = []
     for r in range(n_rep):
         rng = np.random.default_rng(r)
@@ -279,8 +278,7 @@ def plot_heatmap(df, labels, cols):
 
 
 def plot_clusters_scatter(df, labels, pairs=None, n_points=5000):
-    """Scatter plots of the clusters in pairs of original variables.
-    Big X markers are the cluster centroids; the legend shows the diabetes prevalence."""
+    "Scatter plots of the clusters in pairs of original variables.Big X markers are the cluster centroids; the legend shows the diabetes prevalence."
     if pairs is None:
         pairs = [
             ("age", "bmi"),
@@ -318,8 +316,7 @@ def plot_clusters_scatter(df, labels, pairs=None, n_points=5000):
 # ----------------------------------------------------------------------------
 
 def profile_clusters(df, labels):
-    """Summary table by cluster. It is used the original values and also includes
-    the variables that were not used in the clustering (leakage variables)"""
+    "Summary table by cluster. It is used the original values and also includes the variables that were not used in the clustering (leakage variables)"
     d = df.copy()
     d["cluster"] = labels
     g = d.groupby("cluster")
@@ -347,7 +344,7 @@ def print_categorical(df, labels):
 # ----------------------------------------------------------------------------
 
 def run_config(df, y, cols, k, seed=RS):
-    """Fit K-means on a given set of columns and return metrics + prevalence range."""
+    "Fit K-means on a given set of columns and return metrics + prevalence range."
     X_raw = df[cols]
     pre, _ = build_preprocessor(X_raw)
     X = np.asarray(pre.fit_transform(X_raw))
