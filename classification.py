@@ -13,8 +13,8 @@ import os
 import matplotlib.pyplot as plt
 from sklearn.tree import plot_tree
 from sklearn.svm import LinearSVC
-from sklearn.metrics import (recall_score, precision_score, f1_score, fbeta_score,
-                             matthews_corrcoef, make_scorer,
+from sklearn.metrics import (ConfusionMatrixDisplay, PrecisionRecallDisplay, recall_score, precision_score, f1_score, fbeta_score,
+                             matthews_corrcoef,
                              average_precision_score, roc_auc_score,
                              precision_recall_curve)
 
@@ -106,13 +106,13 @@ def buscarModelos(modelos, X_train, y_train):
     return mejores
 
 def obtener_scores(modelo, X):
-    "Probabilidad de ser diabético; si el modelo no tiene predict_proba (LinearSVC) usa decision_function"
+    # Probabilidad de ser diabetico
     if hasattr(modelo, "predict_proba"):
         return modelo.predict_proba(X)[:, 1], 0.5
     return modelo.decision_function(X), 0.0   # umbral equivalente a predict() en SVM
 
 def elegirUmbrales(mejores, X_val, y_val):
-    "Para cada modelo, el umbral que maximiza F2 en validación"
+    # Buscar el umbral que maximice los resultados
     umbrales = {}
 
     for nombre, modelo in mejores.items():
@@ -146,68 +146,138 @@ def probarModelos(mejores, X_test, y_test, umbrales=None):
     return pd.DataFrame(filas).round(4)
 
 def crear_modelos_optimos(X_train, y_train):
+    # Creacion de los modelos con los resultados optimos optenidos, para no tener que entrenar los modelos todas las veces de nuevo
     discretizar = ColumnTransformer(
         transformers=[
-            ("bmi",  KBinsDiscretizer(n_bins=7, encode="ordinal", strategy="quantile"), ["BMI"]),
-            ("ment", KBinsDiscretizer(n_bins=3, encode="ordinal", strategy="uniform"),  ["MentHlth"]),
-            ("phys", KBinsDiscretizer(n_bins=3, encode="ordinal", strategy="uniform"),  ["PhysHlth"]),
+            ("bmi",  KBinsDiscretizer(n_bins=10, encode="ordinal", strategy="quantile"), ["BMI"]),
+            ("ment", KBinsDiscretizer(n_bins=10, encode="ordinal", strategy="uniform"),  ["MentHlth"]),
+            ("phys", KBinsDiscretizer(n_bins=3,  encode="ordinal", strategy="uniform"),  ["PhysHlth"]),
         ],
         remainder="passthrough",
     )
     bayes = Pipeline([
         ("discretizar", discretizar),
-        ("nb", CategoricalNB(alpha=0.07108253772669106, fit_prior=False)),
+        ("nb", CategoricalNB(alpha=0.025093161149274474, fit_prior=True, min_categories=20)),
     ])
 
     cart = DecisionTreeClassifier(
-        splitter="best", min_samples_split=10, min_samples_leaf=100,
-        max_features=0.8, max_depth=12, criterion="entropy",
-        class_weight={0: 1, 1: 8}, ccp_alpha=1e-04, random_state=RS,
+        splitter="best", min_samples_split=50, min_samples_leaf=250,
+        max_features=None, max_depth=12, criterion="gini",
+        class_weight=None, ccp_alpha=0, random_state=RS,
     )
 
     rand_for = RandomForestClassifier(
-        n_estimators=300, min_samples_split=10, min_samples_leaf=50,
-        max_samples=None, max_features=0.3, max_depth=None,
-        criterion="gini", class_weight="balanced",
+        n_estimators=300, min_samples_split=25, min_samples_leaf=25,
+        max_samples=None, max_features="log2", max_depth=15,
+        criterion="gini", class_weight="balanced_subsample",
         n_jobs=-1, random_state=RS,
     )
 
     svm = make_pipeline(
         StandardScaler(),
         LinearSVC(
-            C=0.0014507071634180578, class_weight="balanced", dual=False,
-            loss="squared_hinge", penalty="l1", random_state=RS,
+            C=0.5002808678323302, class_weight={0: 1, 1: 3}, dual=False,
+            loss="squared_hinge", penalty="l1", max_iter=5000, random_state=RS,
         ),
     )
 
-    return {
+    modelos = {
         "Bayes": bayes.fit(X_train, y_train),
         "CART": cart.fit(X_train, y_train),
         "Random Forest": rand_for.fit(X_train, y_train),
         "SVM": svm.fit(X_train, y_train),
     }
 
+    umbrales = {
+        "Bayes": 0.05553843644512185,
+        "CART": 0.10991957104557641,
+        "Random Forest": 0.4038731419656211,
+        "SVM": -0.3721472575623685,
+    }
 
+    return modelos, umbrales
+
+
+def plot_resultados(X_test, y_test, modelos, umbrales_f2):
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+    # Plot 1: PR Curve
+    prevalencia = y_test.mean()
+    fig, ax = plt.subplots(figsize=(7.5, 5.5))
+    for nombre, modelo in modelos.items():
+        scores, _ = obtener_scores(modelo, X_test)
+        ap = average_precision_score(y_test, scores)
+        precision, recall, _ = precision_recall_curve(y_test, scores)
+        ax.plot(recall, precision, drawstyle="steps-post",
+                label=f"{nombre} (PR-AUC = {ap:.3f})")
+
+    ax.axhline(
+        prevalencia,
+        color="black",
+        linestyle="--",
+        linewidth=1.2,
+        label=f"Random Classifier / Prevalence ({prevalencia:.3f})",
+    )
+    ax.set_title("Precision-Recall Curves (Test Set)")
+    ax.set_xlabel("Recall (Sensitivity)")
+    ax.set_ylabel("Precision")
+    ax.legend(loc="upper right")
+    ax.grid(alpha=0.25)
+
+    fig.tight_layout()
+    fig.savefig(os.path.join(OUTPUT_DIR, "2_curvas_pr_4modelos.png"), dpi=200)
+    plt.close(fig)
+
+    # Plot 2: Confusion Matrices
+    fig, axs = plt.subplots(2, 2, figsize=(10, 8.5))
+    for ax, (nombre, modelo) in zip(axs.ravel(), modelos.items()):
+        u = umbrales_f2[nombre]
+        scores, _ = obtener_scores(modelo, X_test)
+        preds = (scores >= u).astype(int)
+        ConfusionMatrixDisplay.from_predictions(
+            y_test,
+            preds,
+            normalize="true",
+            values_format=".1%",
+            display_labels=["Healthy (0)", "Diabetic (1)"],
+            cmap="Blues",
+            colorbar=False,
+            ax=ax,
+        )
+        ax.set_title(f"{nombre} (F2 Threshold = {u:.3f})")
+        ax.set_xlabel("Predicted Label")
+        ax.set_ylabel("True Label")
+
+    fig.suptitle(
+        "Row-Normalized Confusion Matrices (Test Set)",
+        fontsize=13,
+        fontweight="bold",
+    )
+    fig.tight_layout()
+    fig.savefig(os.path.join(OUTPUT_DIR, "3_matrices_confusion_2x2.png"), dpi=200)
+    plt.close(fig)
     
 
 def main():
     X_train, X_val, X_test, y_train, y_val, y_test = getXy()
-    modelos = crearModelos()
-    mejores_modelos = buscarModelos(modelos, X_train, y_train)
+    #modelos = crearModelos()
+    #mejores_modelos = buscarModelos(modelos, X_train, y_train)
 
     # Validacion: umbral con F2 y modelo con ROC-AUC
-    umbrales = elegirUmbrales(mejores_modelos, X_val, y_val)
-    resultadosVal = probarModelos(mejores_modelos, X_val, y_val, umbrales)
-    print("\n=== VALIDACIÓN ===")
-    print(resultadosVal)    
-    print("Umbrales:", umbrales)
-    ganador = resultadosVal.loc[resultadosVal["ROC-AUC"].idxmax(), "Modelo"]
-    print("Modelo elegido:", ganador)
+    #umbrales = elegirUmbrales(mejores_modelos, X_val, y_val)
+    #resultadosVal = probarModelos(mejores_modelos, X_val, y_val, umbrales)
+    #print("\n=== VALIDACIÓN ===")
+    #print(resultadosVal)    
+    #print("Umbrales:", umbrales)
+    #ganador = resultadosVal.loc[resultadosVal["ROC-AUC"].idxmax(), "Modelo"]
+    #print("Modelo elegido:", ganador)
 
     # Test final
+    mejores_modelos, umbrales = crear_modelos_optimos(X_train, y_train)
     resultadosTest = probarModelos(mejores_modelos, X_test, y_test, umbrales)
     print("\n=== TEST ===")
     print(resultadosTest)
+    plot_resultados(X_test, y_test, mejores_modelos, umbrales)
 
 if __name__ == "__main__":
     main()
