@@ -20,6 +20,7 @@ from sklearn.metrics import (ConfusionMatrixDisplay, PrecisionRecallDisplay, rec
 
 RS = 42
 OUTPUT_DIR = "./figures/classification"
+RESULTS_DIR = "./results/classification"
 
 def getXy():
     # Sacar todos los Xs e Ys
@@ -201,61 +202,74 @@ def crear_modelos_optimos(X_train, y_train):
 def plot_resultados(X_test, y_test, modelos, umbrales_f2):
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    # Plot 1: PR Curve
+    # Plot 1: class distribution (with vs without duplicates)
+    df_raw = df_prep.load_data(False)
+    df_dedup = df_prep.load_data(True)
+    dist_raw = df_raw[df_prep.TARGET_CLASIFICATION].value_counts(normalize=True).sort_index() * 100
+    dist_dedup = df_dedup[df_prep.TARGET_CLASIFICATION].value_counts(normalize=True).sort_index() * 100
+
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    x = np.arange(2)
+    ancho = 0.35
+    b1 = ax.bar(x - ancho / 2, dist_raw.values, ancho,
+                label=f"Original dataset (n={len(df_raw):,})", color="#4C72B0")
+    b2 = ax.bar(x + ancho / 2, dist_dedup.values, ancho,
+                label=f"Without duplicates (n={len(df_dedup):,})", color="#DD8452")
+    ax.set_xticks(x)
+    ax.set_xticklabels(["Non-diabetic (0)", "Diabetic (1)"])
+    ax.set_ylabel("Percentage of samples (%)")
+    ax.set_ylim(0, 100)
+    ax.set_title("Target Variable Distribution and Effect of Duplicates")
+    ax.legend()
+    for barras in [b1, b2]:
+        ax.bar_label(barras, fmt="%.1f%%", padding=3, fontweight="bold")
+    fig.tight_layout()
+    fig.savefig(os.path.join(OUTPUT_DIR, "1_distribucion_clases.png"), dpi=200)
+    plt.close(fig)
+
+    # Plot 2: PR curves
     prevalencia = y_test.mean()
     fig, ax = plt.subplots(figsize=(7.5, 5.5))
     for nombre, modelo in modelos.items():
         scores, _ = obtener_scores(modelo, X_test)
         ap = average_precision_score(y_test, scores)
-        precision, recall, _ = precision_recall_curve(y_test, scores)
-        ax.plot(recall, precision, drawstyle="steps-post",
-                label=f"{nombre} (PR-AUC = {ap:.3f})")
-
-    ax.axhline(
-        prevalencia,
-        color="black",
-        linestyle="--",
-        linewidth=1.2,
-        label=f"Random Classifier / Prevalence ({prevalencia:.3f})",
-    )
+        PrecisionRecallDisplay.from_predictions(
+            y_test, scores, name=f"{nombre} (PR-AUC = {ap:.3f})", ax=ax
+        )
+    ax.axhline(prevalencia, color="black", linestyle="--", linewidth=1.2,
+               label=f"Random classifier / Prevalence ({prevalencia:.3f})")
     ax.set_title("Precision-Recall Curves (Test Set)")
     ax.set_xlabel("Recall (Sensitivity)")
     ax.set_ylabel("Precision")
     ax.legend(loc="upper right")
     ax.grid(alpha=0.25)
-
     fig.tight_layout()
     fig.savefig(os.path.join(OUTPUT_DIR, "2_curvas_pr_4modelos.png"), dpi=200)
     plt.close(fig)
 
-    # Plot 2: Confusion Matrices
+    # Plot 3: confusion matrices
     fig, axs = plt.subplots(2, 2, figsize=(10, 8.5))
     for ax, (nombre, modelo) in zip(axs.ravel(), modelos.items()):
         u = umbrales_f2[nombre]
         scores, _ = obtener_scores(modelo, X_test)
         preds = (scores >= u).astype(int)
         ConfusionMatrixDisplay.from_predictions(
-            y_test,
-            preds,
-            normalize="true",
-            values_format=".1%",
+            y_test, preds, normalize="true", values_format=".1%",
             display_labels=["Healthy (0)", "Diabetic (1)"],
-            cmap="Blues",
-            colorbar=False,
-            ax=ax,
+            cmap="Blues", colorbar=False, ax=ax,
         )
         ax.set_title(f"{nombre} (F2 Threshold = {u:.3f})")
         ax.set_xlabel("Predicted Label")
         ax.set_ylabel("True Label")
-
-    fig.suptitle(
-        "Row-Normalized Confusion Matrices (Test Set)",
-        fontsize=13,
-        fontweight="bold",
-    )
+    fig.suptitle("Row-Normalized Confusion Matrices (Test Set)",
+                 fontsize=13, fontweight="bold")
     fig.tight_layout()
     fig.savefig(os.path.join(OUTPUT_DIR, "3_matrices_confusion_2x2.png"), dpi=200)
-    plt.close(fig)
+    plt.close(fig) 
+
+def guardar_resultados(df, nombre="test.csv"):
+    os.makedirs(RESULTS_DIR, exist_ok=True)  # crea la carpeta si no existe
+    df.to_csv(os.path.join(RESULTS_DIR, nombre), index=False)
     
 
 def main():
@@ -277,6 +291,7 @@ def main():
     resultadosTest = probarModelos(mejores_modelos, X_test, y_test, umbrales)
     print("\n=== TEST ===")
     print(resultadosTest)
+    guardar_resultados(resultadosTest)
     plot_resultados(X_test, y_test, mejores_modelos, umbrales)
 
 if __name__ == "__main__":

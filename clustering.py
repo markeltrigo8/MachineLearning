@@ -19,7 +19,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 RS = 42
 DATA_PATH = "./data/diabetes_dataset.csv"
-OUT_DIR = "./figures/clustering"
+OUT_DIR = "./figures/clustering_clinical_8000_42"
 TARGET = "diagnosed_diabetes"
 
 LEAK_ALWAYS = [TARGET, "diabetes_stage", "diabetes_risk_score"]
