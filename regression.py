@@ -342,8 +342,8 @@ def main():
 
     df = load_data(True)
     print("Duplicados:", df.duplicated().sum())
-    '''
-    #PRIMERO CREAR MODELO SIN PRUBEAS MEDICAS
+
+    #PRIMERO CREAR MODELO CON TARGET = DIABETES_RISK_SCORE
     X, y = get_XyRegression(df, target= TARGET, drop_cols=DROP_COLS_SIN_PRUEBAS)
     print(f"Columnas eliminadas de X: {DROP_COLS_SIN_PRUEBAS} | X: {X.shape}")
     # --- Gráficos exploratorios (sobre todos los datos, antes de modelar) ---
@@ -397,7 +397,7 @@ def main():
     imp.to_csv(os.path.join(RES_DIR, f"permutation_importance_{ganador.replace(' ', '_')}.csv"),
                index=False)
     print(f"\nFiguras en {FIG_DIR} | tablas en {RES_DIR}")
-'''
+
     # OTRO TARGET
     print("============= MODELO CON TARGET: HBA1C =====================")
     X, y = get_XyRegression(df, target= TARGET_2, drop_cols=DROP_COLS_SIN_PRUEBAS)
