@@ -93,7 +93,7 @@ BIRCH_THRESHOLD = 2.0
 RUN_COMPARISON = True
 
 # ----------------------------------------------------------------------------
-# DATOS
+# DATA
 # ----------------------------------------------------------------------------
 
 def load_data(drop_duplicates = True):
@@ -125,7 +125,7 @@ def build_preprocessor(X):
 
 
 # ----------------------------------------------------------------------------
-# TENDENCIA DE CLUSTERING (Hopkins)
+# CLUSTERING TENDENCY (Hopkins)
 # ----------------------------------------------------------------------------
 
 def hopkins_statistic(X, m=None, seed = RS):
@@ -145,7 +145,7 @@ def hopkins_statistic(X, m=None, seed = RS):
     return float(u.sum() / (u.sum() + w.sum()))
 
 # ----------------------------------------------------------------------------
-# METRICAS
+# METRICS
 # ----------------------------------------------------------------------------
 
 def sweep_k(X, y, ks = K_RANGE):
@@ -219,7 +219,7 @@ def evaluate(X, labels, y):
 
 
 # ----------------------------------------------------------------------------
-# FIGURAS
+# FIGURES
 # ----------------------------------------------------------------------------
 
 def plot_sweep(sweep):
@@ -314,7 +314,7 @@ def plot_clusters_scatter(df, labels, pairs=None, n_points=5000):
 
 
 # ----------------------------------------------------------------------------
-# PERFILADO
+# CLUSTER PROFILE
 # ----------------------------------------------------------------------------
 
 def profile_clusters(df, labels):
@@ -343,7 +343,7 @@ def print_categorical(df, labels):
            print(tab.round(1))
 
 # ----------------------------------------------------------------------------
-# COMPARACION DE CONFIGURACIONES
+# COMPARISON OF CONFIGURATIONS
 # ----------------------------------------------------------------------------
 
 def run_config(df, y, cols, k, seed=RS):
