@@ -20,6 +20,7 @@ from sklearn.metrics import (ConfusionMatrixDisplay, PrecisionRecallDisplay, rec
 
 RS = 42
 OUTPUT_DIR = "./figures/classification"
+RESULTS_DIR = "./results/classification"
 
 def getXy():
     # Sacar todos los Xs e Ys
@@ -265,6 +266,10 @@ def plot_resultados(X_test, y_test, modelos, umbrales_f2):
     fig.tight_layout()
     fig.savefig(os.path.join(OUTPUT_DIR, "3_matrices_confusion_2x2.png"), dpi=200)
     plt.close(fig) 
+
+def guardar_resultados(df, nombre="test.csv"):
+    os.makedirs(RESULTS_DIR, exist_ok=True)  # crea la carpeta si no existe
+    df.to_csv(os.path.join(RESULTS_DIR, nombre), index=False)
     
 
 def main():
@@ -286,6 +291,7 @@ def main():
     resultadosTest = probarModelos(mejores_modelos, X_test, y_test, umbrales)
     print("\n=== TEST ===")
     print(resultadosTest)
+    guardar_resultados(resultadosTest)
     plot_resultados(X_test, y_test, mejores_modelos, umbrales)
 
 if __name__ == "__main__":
