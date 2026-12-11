@@ -1,0 +1,18 @@
+Modelo,CV_RMSE,Filas_busqueda,Filas_final,Mejores_params
+Linear,1.3013,60000,60000,{}
+Ridge,1.3013,60000,60000,{'ridge__alpha': np.float64(1.40779231399724)}
+Lasso,1.301,60000,60000,{'lasso__alpha': np.float64(0.00420515645091387)}
+ElasticNet,1.3011,60000,60000,"{'elasticnet__alpha': np.float64(0.0019780827689353767), 'elasticnet__l1_ratio': 0.9}"
+SGDRegressor,1.3037,60000,60000,{}
+RANSAC,1.3047,60000,60000,"{'residual_threshold': None, 'min_samples': 0.05, 'max_trials': 100}"
+TheilSen,1.3125,10000,60000,"{'n_subsamples': 200, 'max_subpopulation': 10000}"
+Huber,1.3038,20000,60000,"{'huberregressor__alpha': np.float64(0.019938938493554582), 'huberregressor__epsilon': 2.5}"
+Tree,1.7611,60000,60000,"{'min_samples_leaf': 10, 'max_depth': 15, 'ccp_alpha': 0}"
+Poly base,1.2285,60000,60000,{'polynomialfeatures__degree': 2}
+Poly lasso,1.2995,20000,60000,{'polynomialfeatures__degree': 1}
+Quantile,9.1078,5000,60000,{}
+SVR,2.0043,3000,10000,{}
+NuSVR,2.0018,3000,10000,{}
+LinearSVR,1.3307,60000,60000,{}
+GPR,1.3231,1500,3000,{}
+KNN,4.374,60000,60000,{}

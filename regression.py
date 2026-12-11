@@ -345,13 +345,7 @@ def main():
 
     #PRIMERO CREAR MODELO CON TARGET = DIABETES_RISK_SCORE
     X, y = get_XyRegression(df, target= TARGET, drop_cols=DROP_COLS_SIN_PRUEBAS)
-    print(f"Columnas eliminadas de X: {DROP_COLS_SIN_PRUEBAS} | X: {X.shape}")
-    # --- Gráficos exploratorios (sobre todos los datos, antes de modelar) ---
-    print("\n ======== GRÁFICOS EXPLORATORIOS ======== ")
-    rp.plot_target_distribution(y, FIG_DIR, target_name=TARGET)
-    rp.plot_target_correlations(X, y, FIG_DIR)
-    rp.plot_correlation_heatmap(X, y, FIG_DIR, target_name=TARGET)
-    
+    print(f"Columnas eliminadas de X: {DROP_COLS_SIN_PRUEBAS} | X: {X.shape}")    
     
     X_train, X_val, X_test, y_train, y_val, y_test = split_regression(X, y)
     print(f"Train: {len(X_train)} | Val: {len(X_val)} | Test: {len(X_test)}")
@@ -385,14 +379,6 @@ def main():
     
     # 4. Gráficos para el paper
     print("\n ======== GRÁFICOS DE RESULTADOS ======== ")
-    top3 = val.nsmallest(3, "RMSE")["Modelo"].tolist()
-    rp.plot_hyperparameter_search(cv_results, FIG_DIR)
-    rp.plot_model_comparison(val, test, FIG_DIR)
-    rp.plot_generalization(resumen, val, test, FIG_DIR)
-    rp.plot_time_vs_error(resumen, val, FIG_DIR)
-    rp.plot_pred_vs_actual(mejores, top3, X_test, y_test, FIG_DIR, etiqueta="test")
-    rp.plot_error_by_target_range(mejores, top3, X_test, y_test, FIG_DIR, etiqueta="test")
-    rp.plot_residuals(mejores[ganador], ganador, X_test, y_test, FIG_DIR, etiqueta="test")
     imp = rp.plot_permutation_importance(mejores[ganador], ganador, X_val, y_val, FIG_DIR)
     imp.to_csv(os.path.join(RES_DIR, f"permutation_importance_{ganador.replace(' ', '_')}.csv"),
                index=False)
